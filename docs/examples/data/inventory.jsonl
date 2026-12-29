@@ -1,0 +1,3 @@
+{"sku": "SKU-1", "product": "Wireless Headphones", "category": "electronics", "on_hand": 42, "reserved": 5, "locations": [{"warehouse": "PDX-1", "aisle": "A12", "bin": "03", "qty": 30}, {"warehouse": "SEA-2", "aisle": "B07", "bin": "11", "qty": 12}], "supplier": {"name": "Sound Co", "lead_time_days": 7}, "reorder": false}
+{"sku": "SKU-2", "product": "USB-C Cable", "category": "electronics", "on_hand": 8, "reserved": 8, "locations": [{"warehouse": "PDX-1", "aisle": "A12", "bin": "04", "qty": 8}], "supplier": {"name": "CableWorks", "lead_time_days": 14}, "reorder": true}
+{"sku": "SKU-5", "product": "Standing Desk", "category": "furniture", "on_hand": 3, "reserved": 0, "locations": [], "supplier": null, "reorder": true}

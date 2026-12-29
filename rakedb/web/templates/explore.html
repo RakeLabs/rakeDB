@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% set active='explore' %}
+{% block heading %}Source explorer{% endblock %}
+{% block headingsub %}files, structure and hand-off to SQL{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page explore-page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Data workspace</div>
+      <h2 class="page-title">Source explorer</h2>
+      <p class="page-sub">Inspect the files behind a source, check their shape, then open the same selection in Schema, JSON or the SQL editor. Listing is read-only; a remote file is fetched only when you preview it.</p>
+    </div>
+    <div class="workflow-steps" aria-label="Data workflow">
+      <span class="workflow-step done">1 Source</span>
+      <span class="workflow-step active">2 Explore</span>
+      <span class="workflow-step">3 Query</span>
+    </div>
+  </div>
+
+  <div class="card source-bar">
+    <div class="card-b">
+      <div class="source-form source-form-main">
+        <span class="label" style="flex:0 0 auto;margin:0">Source</span>
+        <form id="exploreForm" method="get" action="/explore" class="source-form grow">
+          <input name="source" type="text" value="{{ source }}" placeholder="file · folder · glob · sftp:// · https://" class="field mono" aria-label="Source path">
+          <input name="q" type="search" value="{{ query }}" placeholder="Filter files…" class="field" style="max-width:210px" aria-label="Filter files">
+          <button type="submit" class="btn btn-primary">Scan</button>
+        </form>
+        {% if source %}
+        <a class="btn" href="/schema?source={{ source|urlencode }}">Schema</a>
+        <a class="btn" href="/json?source={{ source|urlencode }}">JSON</a>
+        <a class="btn btn-primary" href="/?source={{ source|urlencode }}">Query</a>
+        {% endif %}
+      </div>
+      {% if saved_sources %}
+      <form method="post" action="/sources/use" class="source-form source-form-saved" style="margin-top:10px">
+        <span class="label" style="flex:0 0 auto;margin:0">Saved</span>
+        {% set sources = saved_sources %}
+        <select name="id" class="field" style="max-width:560px" aria-label="Saved connection">
+          {% include "saved_options.html" %}
+        </select>
+        <input type="hidden" name="redirect" value="1">
+        <input type="hidden" name="redirect_to" value="/explore">
+        <button class="btn btn-sm">Open</button>
+      </form>
+      {% endif %}
+      {% if source %}
+      <div class="source-meta">
+        <span class="badge {{ 'badge-blue' if remote else 'badge-green' }}">{{ 'remote' if remote else 'local' }}</span>
+        <span class="path-line"><code class="path" title="{{ source }}">{{ source }}</code>
+          <button type="button" class="icon-btn" title="Copy source path" onclick="copySourcePath(this)">copy</button>
+        </span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="notice notice-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if not source %}
+  <div class="card">
+    <div class="empty-state" style="min-height:320px">
+      <div class="empty-icon">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/><path d="m13 10 3 3-3 3"/></svg>
+      </div>
+      <div class="empty-title">Choose a source to explore</div>
+      <div class="empty-sub">Pick a saved connection above or enter a local folder, glob, SFTP path or URL. No files are changed.</div>
+      <a class="btn btn-primary" href="/sources" style="margin-top:8px">Manage sources</a>
+    </div>
+  </div>
+  {% else %}
+  <div class="stat-strip" role="group" aria-label="Source summary">
+    <div class="stat"><span class="stat-k">Files</span><strong>{{ total_files }}</strong></div>
+    <div class="stat"><span class="stat-k">Size</span><strong>{{ total_size|human_size }}</strong></div>
+    <div class="stat"><span class="stat-k">Folders</span><strong>{{ folders|length }}</strong></div>
+    <div class="stat"><span class="stat-k">Selected</span><strong class="mono small">{{ selected_name or '—' }}</strong></div>
+  </div>
+
+  <div class="explore-grid">
+    <aside class="card folder-rail">
+      <div class="card-h"><span>Folders</span><span class="badge badge-slate">{{ folders|length }}</span></div>
+      <div class="folder-list">
+        <a class="folder-link {{ 'active' if not folder }}" href="/explore?source={{ source|urlencode }}{% if query %}&q={{ query|urlencode }}{% endif %}">
+          <span>All files</span><span class="count">{{ total_files }}</span>
+        </a>
+        {% for f in folders %}
+        <a class="folder-link {{ 'active' if folder == f.path }}" href="/explore?source={{ source|urlencode }}&folder={{ f.path|urlencode }}{% if query %}&q={{ query|urlencode }}{% endif %}" title="{{ f.path }}">
+          <span class="truncate">{{ f.path.split('/')[-1].split('\\')[-1] or f.path }}</span><span class="count">{{ f.count }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </aside>
+
+    <section class="card files-card">
+      <div class="card-h">
+        <span>Files</span>
+        <span class="row gap-1"><span class="badge badge-slate">{{ files|length }}</span>
+          {% if query %}<a class="small" href="/explore?source={{ source|urlencode }}{% if folder %}&folder={{ folder|urlencode }}{% endif %}">Clear filter</a>{% endif %}
+        </span>
+      </div>
+      {% if files %}
+      <div class="table-wrap explore-files">
+        <table class="sq explore-table">
+          <thead><tr><th>file</th><th class="num">size</th><th>modified</th><th>actions</th></tr></thead>
+          <tbody>
+          {% for f in files %}
+            <tr class="{{ 'selected' if f.path == selected }}" data-path="{{ f.path }}">
+              <td class="explore-file-cell">
+                <div class="mono truncate" title="{{ f.path }}">{{ f.name }}</div>
+                <div class="small muted mono truncate" title="{{ f.folder }}">{{ f.folder }}</div>
+              </td>
+              <td class="num" style="white-space:nowrap">{{ f.size|human_size }}</td>
+              <td class="small muted" style="white-space:nowrap">{{ f.modified }}</td>
+              <td>
+                <div class="row gap-1 explore-actions">
+                  <button type="button" class="btn btn-sm" data-file="{{ f.path }}" onclick="selectFile(this.dataset.file)">Preview</button>
+                  <a class="btn btn-sm" href="/json?source={{ source|urlencode }}&file={{ f.path|urlencode }}">JSON</a>
+                  <a class="btn btn-sm" href="/schema?source={{ f.path|urlencode }}">Schema</a>
+                  <a class="btn btn-sm btn-primary" href="/?source={{ f.path|urlencode }}">Query</a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state" style="min-height:220px">
+        <div class="empty-title">No matching files</div>
+        <div class="empty-sub">Try a broader path, clear the filter, or check that the source contains JSON, JSONL, CSV, TSV or Parquet files.</div>
+      </div>
+      {% endif %}
+    </section>
+
+    <aside class="card preview-card">
+      <div class="card-h">
+        <span>Preview</span>
+        <span class="row gap-1">
+          <span id="previewStatus" class="small muted">select a file</span>
+          <button type="button" class="btn btn-sm" onclick="copyPreview()">Copy</button>
+        </span>
+      </div>
+      <div id="previewBody" class="preview-body">
+        <div class="empty">Choose a file to see a bounded JSON preview.</div>
+      </div>
+    </aside>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function copySourcePath(btn){
+  var text = {{ source|tojson }};
+  if (navigator.clipboard) navigator.clipboard.writeText(text);
+  if (btn) { btn.textContent = 'copied'; setTimeout(function(){ btn.textContent = 'copy'; }, 900); }
+}
+function selectFile(path){
+  var url = new URL(location.href);
+  url.searchParams.set('file', path);
+  history.replaceState(null, '', url.toString());
+  document.querySelectorAll('.explore-files tbody tr').forEach(function(tr){
+    tr.classList.toggle('selected', tr.getAttribute('data-path') === path);
+  });
+  loadPreview(path);
+}
+function copyPreview(){
+  var el = document.getElementById('previewJson');
+  if (el && navigator.clipboard) navigator.clipboard.writeText(el.innerText);
+}
+function loadPreview(path){
+  var source = {{ source|tojson }};
+  var body = document.getElementById('previewBody');
+  var status = document.getElementById('previewStatus');
+  if (!source || !path) return;
+  if (status) status.textContent = 'loading…';
+  body.innerHTML = '<div class="empty">Loading preview…</div>';
+  fetch('/json/tree', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({source: source, file: path}).toString()
+  }).then(function(r){ return r.json(); }).then(function(data){
+    if (data.error) {
+      if (status) status.textContent = 'error';
+      body.innerHTML = '<div class="empty" style="color:var(--red)"></div>';
+      body.firstChild.textContent = data.error;
+      return;
+    }
+    if (status) status.textContent = (data.format || 'json').toUpperCase() + ' · ' + (data.bytes_read || 0).toLocaleString() + ' bytes';
+    var text = JSON.stringify(data.document, null, 2);
+    if (text === undefined) text = 'null';
+    var pre = document.createElement('pre');
+    pre.id = 'previewJson';
+    pre.className = 'preview-json mono';
+    pre.textContent = text.length > 120000 ? text.slice(0, 120000) + '\n…' : text;
+    body.innerHTML = '';
+    body.appendChild(pre);
+    var note = document.createElement('div');
+    note.className = 'preview-note small muted';
+    note.textContent = data.truncated_read ? 'Preview is bounded; the file is larger than the read limit.' : 'Preview is read-only.';
+    body.appendChild(note);
+  }).catch(function(){
+    if (status) status.textContent = 'error';
+    body.innerHTML = '<div class="empty">Could not preview that file.</div>';
+  });
+}
+(function(){
+  var initial = {{ selected|tojson }};
+  if (initial) loadPreview(initial);
+})();
+</script>
+{% endblock %}

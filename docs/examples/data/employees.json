@@ -1,0 +1,5 @@
+[
+  {"employee_id": "E-01", "name": "Ada Lovelace", "department": {"name": "Engineering", "cost_center": "CC-10"}, "manager_id": null, "skills": ["python", "sql", "architecture"], "salary": {"base": 145000, "currency": "USD", "bonus_pct": 0.1}, "start_date": "2021-03-01", "active": true},
+  {"employee_id": "E-02", "name": "Ben Okafor", "department": {"name": "Engineering", "cost_center": "CC-10"}, "manager_id": "E-01", "skills": ["go", "kubernetes", "sql"], "salary": {"base": 118000, "currency": "USD", "bonus_pct": 0.08}, "start_date": "2022-07-11", "active": true},
+  {"employee_id": "E-03", "name": "Cara Singh", "department": {"name": "Finance", "cost_center": "CC-20"}, "manager_id": "E-01", "skills": [], "salary": {"base": 98000, "currency": "USD", "bonus_pct": 0.05}, "start_date": "2023-01-09", "active": false}
+]

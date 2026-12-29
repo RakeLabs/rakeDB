@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% set active='sources' %}
+{% block heading %}Data sources{% endblock %}
+{% block headingsub %}connect once, reuse across the workspace{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+{% set c = edit.config if edit else {} %}
+{% set initial_kind = edit.kind if edit else 'local' %}
+<div class="page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Data workspace</div>
+      <h2 class="page-title">Data sources</h2>
+      <p class="page-sub">Connect local files, SFTP servers or HTTP(S) endpoints. Saved connections keep their non-secret settings and are reused by the editor, Explorer, Schema and JSON views.</p>
+    </div>
+    <div class="workflow-steps" aria-label="Data workflow">
+      <span class="workflow-step active">1 Source</span>
+      <span class="workflow-step">2 Explore</span>
+      <span class="workflow-step">3 Query</span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-h">
+      <span>Saved connections</span>
+      <span class="row gap-1"><span class="badge badge-slate">{{ sources|length }}</span>
+        <a class="small" href="#newConnection">Add new</a></span>
+    </div>
+    <div class="card-b" style="padding:0">
+      {% include "saved_list.html" %}
+    </div>
+    <div class="card-foot small muted">
+      Pick <strong>Use</strong> to open a connection in SQL, or <strong>Explore</strong> to browse its files first. Credentials are requested at connection time and are never shown here.
+    </div>
+  </div>
+
+  <div class="card" id="newConnection">
+    <div class="card-h">
+      <span>{{ 'Edit connection' if edit else 'Add connection' }}</span>
+      <span class="row gap-1">
+        {% if edit %}<span class="badge badge-blue">Editing {{ edit.name }}</span><a class="small" href="/sources">Cancel</a>{% endif %}
+        <span class="badge badge-slate">secrets are never stored in the catalog</span>
+      </span>
+    </div>
+    <div class="card-b">
+      <div class="form-section">
+        <div class="form-section-h">Connection type</div>
+        <div class="source-kind-grid" role="group" aria-label="Connection type">
+          <button type="button" class="source-kind {{ 'active' if initial_kind == 'local' }}" data-kind="local" onclick="setKind('local', this)" aria-pressed="{{ 'true' if initial_kind == 'local' else 'false' }}">
+            <span class="kind-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            </span>
+            <strong>Local files</strong>
+            <span>File, folder, glob or partitioned directory on this machine.</span>
+          </button>
+          <button type="button" class="source-kind {{ 'active' if initial_kind == 'sftp' }}" data-kind="sftp" onclick="setKind('sftp', this)" aria-pressed="{{ 'true' if initial_kind == 'sftp' else 'false' }}">
+            <span class="kind-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+            </span>
+            <strong>SFTP server</strong>
+            <span>Remote directory using key, agent or password authentication.</span>
+          </button>
+          <button type="button" class="source-kind {{ 'active' if initial_kind == 'http' }}" data-kind="http" onclick="setKind('http', this)" aria-pressed="{{ 'true' if initial_kind == 'http' else 'false' }}">
+            <span class="kind-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+            </span>
+            <strong>HTTP / URL</strong>
+            <span>Direct file URL or a directory listing served over HTTP(S).</span>
+          </button>
+        </div>
+      </div>
+
+      <form id="addSourceForm" method="post" action="/sources/connect" autocomplete="off">
+        {% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
+        <select class="field" name="kind" id="addKind" onchange="kindFields()" style="display:none" aria-label="Connection type">
+          <option value="local" {% if initial_kind=='local' %}selected{% endif %}>Local</option>
+          <option value="sftp" {% if initial_kind=='sftp' %}selected{% endif %}>SFTP</option>
+          <option value="http" {% if initial_kind=='http' %}selected{% endif %}>HTTP / URL</option>
+        </select>
+
+        <div class="form-section">
+          <div class="form-section-h">Identity</div>
+          <div class="form-grid">
+            <label class="fld" style="grid-column:span 2"><span class="label">Connection name</span>
+              <input class="field" name="name" value="{{ edit.name if edit else '' }}" placeholder="orders-archive" required></label>
+            <label class="fld" style="grid-column:span 2"><span class="label">Description <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field" name="description" value="{{ edit.description if edit and edit.description else '' }}" placeholder="What is in this source?"></label>
+          </div>
+        </div>
+
+        <div class="form-section k-local">
+          <div class="form-section-h">Location</div>
+          <div class="form-grid">
+            <label class="fld" style="grid-column:span 2"><span class="label">Path</span>
+              <input class="field mono" name="path" value="{{ c.get('path','') }}" placeholder="C:\data\orders or /data/orders/*.json"></label>
+            <label class="fld k-local"><span class="label">Filename pattern <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="pattern" value="{{ c.get('pattern','') }}" placeholder="*.json*"></label>
+            <label class="fld k-local"><span class="label">Date folder <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="date" value="{{ c.get('date','') }}" placeholder="2026-12-05"></label>
+          </div>
+          <div class="form-help" style="margin-top:8px">A folder is scanned recursively for supported files. Optional filename and date filters apply before any file is opened.</div>
+        </div>
+
+        <div class="form-section k-sftp">
+          <div class="form-section-h">Server &amp; path</div>
+          <div class="form-grid">
+            <label class="fld"><span class="label">Host</span>
+              <input class="field mono" name="host" value="{{ c.get('host','') }}" placeholder="files.example.com"></label>
+            <label class="fld"><span class="label">Port</span>
+              <input class="field mono" name="port" type="number" value="{{ c.get('port',22) }}" min="1" max="65535"></label>
+            <label class="fld"><span class="label">Username</span>
+              <input class="field mono" name="username" value="{{ c.get('username','') }}" placeholder="ops"></label>
+            <label class="fld"><span class="label">Remote path</span>
+              <input class="field mono" name="remote_path" value="{{ c.get('remote_path','/') }}" placeholder="/exports/orders/"></label>
+            <label class="fld"><span class="label">SSH key path <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="key_path" value="{{ c.get('key_path','') }}" placeholder="~/.ssh/id_ed25519"></label>
+            <label class="fld"><span class="label">Filename pattern <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="pattern" value="{{ c.get('pattern','') }}" placeholder="*.json*"></label>
+            <label class="fld"><span class="label">Date folder <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="date" value="{{ c.get('date','') }}" placeholder="2026-12-05"></label>
+          </div>
+        </div>
+
+        <div class="form-section k-sftp">
+          <div class="form-section-h">Authentication</div>
+          <div class="form-grid">
+            <label class="fld"><span class="label">SSH key passphrase</span>
+              <input class="field" name="key_passphrase" type="password" autocomplete="new-password" placeholder="used for this connection only"></label>
+            <label class="fld"><span class="label">Password</span>
+              <input class="field" name="password" type="password" autocomplete="new-password" placeholder="not stored in the catalog"></label>
+          </div>
+          <div class="form-help" style="margin-top:8px">Prefer an SSH key or agent. A password given when saving is stored only in the operating-system keyring; it is never written to the connection catalog.</div>
+        </div>
+
+        <div class="form-section k-http">
+          <div class="form-section-h">Endpoint</div>
+          <div class="form-grid">
+            <label class="fld" style="grid-column:span 2"><span class="label">URL</span>
+              <input class="field mono" name="url" value="{{ c.get('url','') }}" placeholder="https://data.example.com/exports/orders/"></label>
+            <label class="fld k-http"><span class="label">Filename pattern <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="pattern" value="{{ c.get('pattern','') }}" placeholder="*.json*"></label>
+            <label class="fld k-http"><span class="label">Date folder <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">optional</span></span>
+              <input class="field mono" name="date" value="{{ c.get('date','') }}" placeholder="2026-12-05"></label>
+          </div>
+          <div class="form-help" style="margin-top:8px">Use a direct file URL or a directory listing. Remote files are downloaded only when a query, preview or pull actually needs them.</div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Connect now</button>
+          <button type="button" class="btn" hx-post="/sources/test" hx-target="#sourceTestResult"
+                  hx-include="#addSourceForm" hx-indicator="#testSpin">Test connection</button>
+          <button type="button" class="btn" hx-post="/sources/save" hx-target="#savedList" hx-swap="outerHTML"
+                  hx-include="#addSourceForm" hx-indicator="#sourcesSpin">Save connection</button>
+          <span id="sourcesSpin" class="htmx-indicator muted small">working…</span>
+          <span id="testSpin" class="htmx-indicator muted small">testing…</span>
+          <span id="sourceTestResult" class="row gap-1 small" role="status"></span>
+        </div>
+        <div class="form-help" style="margin-top:10px">Test checks reachability only and downloads nothing. Connect now opens the connection in the SQL editor. Save keeps non-secret fields for reuse later.</div>
+      </form>
+    </div>
+  </div>
+
+  <div style="margin-top:16px">{% include "storage_card.html" %}</div>
+</div>
+<script>
+  function setKind(kind, btn){
+    var sel = document.getElementById('addKind');
+    if (sel) sel.value = kind;
+    document.querySelectorAll('.source-kind').forEach(function(b){
+      var on = b.getAttribute('data-kind') === kind;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    kindFields();
+  }
+  function kindFields(){
+    var k = document.getElementById('addKind').value;
+    document.querySelectorAll('.k-local').forEach(function(e){ e.style.display = k==='local' ? '' : 'none'; });
+    document.querySelectorAll('.k-sftp').forEach(function(e){ e.style.display = k==='sftp' ? '' : 'none'; });
+    document.querySelectorAll('.k-http').forEach(function(e){ e.style.display = k==='http' ? '' : 'none'; });
+    // Validate only the visible fields; a hidden `required` input would block submit.
+    document.querySelectorAll('.k-sftp input[name="host"]').forEach(function(e){ e.required = k==='sftp'; });
+    document.querySelectorAll('.k-local input[name="path"]').forEach(function(e){ e.required = k==='local'; });
+    document.querySelectorAll('.k-http input[name="url"]').forEach(function(e){ e.required = k==='http'; });
+    document.querySelectorAll('.source-kind').forEach(function(b){
+      var on = b.getAttribute('data-kind') === k;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  kindFields();
+</script>
+{% endblock %}

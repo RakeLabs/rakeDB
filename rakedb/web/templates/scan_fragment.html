@@ -1,0 +1,11 @@
+<div class="scan">
+  {% if remote %}<span class="badge badge-blue">remote</span>{% endif %}
+  <span class="badge {{ 'badge-green' if file_count else 'badge-amber' }}">{{ file_count }} {{ 'file' if file_count==1 else 'files' }}</span>
+  <span class="scan-files mono">
+    {% for f in files %}{{ f.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+    {% if files|length < file_count %}… +{{ file_count - files|length }} more{% endif %}
+    {% if not files and not error %}no matching JSON/JSONL/CSV files{% endif %}
+  </span>
+  {% if total_size_bytes %}<span class="muted ml-auto" style="white-space:nowrap">{{ total_size_bytes|human_size }}</span>{% endif %}
+</div>
+{% if error %}<div class="small" style="color:var(--red); margin-top:4px">{{ error }}</div>{% endif %}

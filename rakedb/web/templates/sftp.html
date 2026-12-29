@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set active='sftp' %}
+{% block heading %}Remote SFTP{% endblock %}
+{% block headingsub %}browse · pull to cache · query{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-h"><span>Connection</span><span class="badge badge-slate">read-only</span></div>
+    <div class="card-b">
+      <form id="sftpForm" autocomplete="off" onsubmit="return false" data-sftp-inputs>
+        <div class="form-grid">
+          <label class="fld"><span class="label">Host</span>
+            <input class="field mono" name="host" value="{{ conn.host }}" placeholder="files.example.com" required></label>
+          <label class="fld"><span class="label">Port</span>
+            <input class="field mono" name="port" type="number" value="{{ conn.port }}" min="1" max="65535"></label>
+          <label class="fld"><span class="label">Username</span>
+            <input class="field mono" name="username" value="{{ conn.username }}" placeholder="ops"></label>
+          <label class="fld"><span class="label">Remote path</span>
+            <input class="field mono" name="remote_path" value="{{ conn.remote_path }}" placeholder="/dumps/2026-12-05"></label>
+
+          <label class="fld"><span class="label">SSH key path</span>
+            <input class="field mono" name="key_path" value="{{ conn.key_path }}" placeholder="~/.ssh/id_ed25519"></label>
+          <label class="fld"><span class="label">Key passphrase</span>
+            <input class="field" name="key_passphrase" type="password" autocomplete="new-password" placeholder="optional"></label>
+          <label class="fld"><span class="label">Password</span>
+            <input class="field" name="password" type="password" autocomplete="new-password" placeholder="optional · not stored"></label>
+          <label class="fld"><span class="label">Date</span>
+            <input class="field mono" name="date" value="{{ conn.date }}" placeholder="2026-12-05"></label>
+
+          <label class="fld"><span class="label">Filename pattern</span>
+            <input class="field mono" name="pattern" value="{{ conn.pattern }}" placeholder="*.json*"></label>
+            <label class="fld" style="justify-content:end"><span class="label">Options</span>
+            <span class="row gap-1 small" style="height:30px"><input type="checkbox" name="recursive" value="true" checked> recursive</span></label>
+          <label class="fld"><span class="label">Pull mode</span>
+            <select class="field" name="mode">
+              <option value="direct">Direct - keep raw files (fastest)</option>
+              <option value="stage">Stage - compact Parquet, bounded disk</option>
+              <option value="auto">Auto - choose by free space</option>
+            </select></label>
+        </div>
+      </form>
+      <div class="row gap-1 wrap" style="margin-top:14px">
+        <button class="btn btn-primary" hx-post="/sftp/browse" hx-target="#sftpResult" hx-include="#sftpForm" hx-indicator="#sftpSpin">Browse</button>
+        <button class="btn" hx-post="/sftp/pull" hx-target="#sftpResult" hx-include="#sftpForm" hx-indicator="#sftpSpin">Pull to cache</button>
+        <span id="sftpSpin" class="htmx-indicator muted small">connecting…</span>
+      </div>
+      <div class="small muted" style="margin-top:10px">
+        Credentials are used for this request only and are never stored or logged. Prefer an SSH key or agent.
+        Host key verification follows <code>sftp.strict_host_key_checking</code> / <code>known_hosts_path</code>.
+      </div>
+    </div>
+  </div>
+  <div id="sftpResult" class="source-result"></div>
+</div>
+{% endblock %}
+

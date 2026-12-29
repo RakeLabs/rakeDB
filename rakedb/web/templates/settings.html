@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% set active='settings' %}
+{% block heading %}Settings{% endblock %}
+{% block headingsub %}platform, storage and defaults{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page settings-page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Administration</div>
+      <h2 class="page-title">Settings</h2>
+      <p class="page-sub">Choose where rakeDB keeps temp files and disposable caches, and tune engine, remote-source, privacy and converter defaults. Changes are validated, written to a small settings file and picked up by new queries immediately.</p>
+    </div>
+    <div class="row gap-1 wrap">
+      <a class="btn btn-sm" href="/docs/getting-started/configuration">Configuration guide</a>
+      <a class="btn btn-sm" href="/api/docs">API reference</a>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="notice notice-error" role="alert" style="align-items:flex-start">
+    <strong>Settings not saved:</strong>
+    <span>{{ error }}</span>
+  </div>
+  {% endif %}
+  {% if message %}
+  <div class="notice" role="status" id="settingsSavedNotice">{{ message }}</div>
+  {% endif %}
+
+  <div class="settings-overview">
+    <div class="stat-strip settings-stats">
+      <div class="stat">
+        <span class="stat-k">rakeDB home</span>
+        <code class="mono small settings-stat-path" title="{{ home_dir }}">{{ home_dir }}</code>
+      </div>
+      <div class="stat">
+        <span class="stat-k">Settings file</span>
+        <code class="mono small settings-stat-path" title="{{ summary.file }}">{{ summary.file }}</code>
+      </div>
+      <div class="stat">
+        <span class="stat-k">Modified from baseline</span>
+        <strong>{{ summary.modified|length }}</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-k">Set by environment</span>
+        <strong>{{ summary.env_managed|length }}</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-k">Last saved</span>
+        <strong class="small">{{ summary.updated_at or 'never' }}{% if summary.updated_at and summary.updated_by %} · {{ summary.updated_by }}{% endif %}</strong>
+      </div>
+    </div>
+    <div class="settings-overview-foot small muted">
+      Precedence: environment variables (<code>RAKEDB_*</code>) override the settings file, which overrides YAML and built-in defaults. Environment-managed fields are shown read-only. Secrets, authentication, bind address and log level stay in YAML/environment.
+    </div>
+  </div>
+
+  <div class="settings-layout">
+    <aside class="settings-toc" aria-label="Settings sections">
+      <nav class="card settings-toc-card">
+        <div class="card-h"><span>Sections</span></div>
+        <div class="card-b settings-toc-list">
+          {% for section in sections %}
+          <a href="#settings-{{ section.key }}">
+            <span>{{ section.title }}</span>
+            <span class="badge badge-slate">{{ section.fields|length }}</span>
+          </a>
+          {% endfor %}
+          <a href="#disk-usage">
+            <span>Disk usage</span>
+            <span class="badge badge-slate">{{ fmt_bytes(storage_total) }}</span>
+          </a>
+        </div>
+      </nav>
+    </aside>
+
+    <div class="settings-main">
+    <form id="settingsForm" class="settings-sections" method="post" action="/settings" autocomplete="off">
+      {% for section in sections %}
+      <section class="card settings-section" id="settings-{{ section.key }}" aria-labelledby="settings-{{ section.key }}-title">
+        <div class="card-h">
+          <span id="settings-{{ section.key }}-title">{{ section.title }}</span>
+          <span class="badge badge-slate">{{ section.fields|length }} settings</span>
+        </div>
+        <div class="card-b">
+          <p class="settings-section-desc">{{ section.description }}</p>
+          {% for field in section.fields %}
+          {% set fid = 'set-' ~ field.path|replace('.', '-') %}
+          <div class="setting-row{{ ' is-env' if field.env_managed }}{{ ' is-modified' if field.modified }}">
+            <div class="setting-info">
+              <label class="setting-label" for="{{ fid }}">
+                <span>{{ field.label }}</span>
+                {% if field.modified %}<span class="badge badge-blue" title="Differs from the YAML/environment baseline">Modified</span>{% endif %}
+                {% if field.env_managed %}<span class="badge badge-amber" title="Set by environment variable {{ field.env_var }}">environment</span>{% endif %}
+              </label>
+              <div class="setting-help">{{ field.help }}</div>
+              <div class="setting-meta small muted">
+                {% if field.env_managed %}
+                Managed by <code>{{ field.env_var }}</code>. Remove the environment variable to edit this here.
+                {% elif field.default_display %}
+                {{ field.default_display }}{% if field.kind == 'size' %} · accepts B, KB, MB, GB, TB{% endif %}
+                {% endif %}
+              </div>
+            </div>
+            <div class="setting-control">
+              {% if field.kind == 'bool' %}
+              <input type="hidden" name="{{ field.path }}" value="0" {{ 'disabled' if field.env_managed }}>
+              <label class="switch">
+                <input id="{{ fid }}" type="checkbox" name="{{ field.path }}" value="1"
+                       {{ 'checked' if field.checked }} {{ 'disabled' if field.env_managed }}>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-text" aria-hidden="true"><span class="on">On</span><span class="off">Off</span></span>
+              </label>
+              {% elif field.kind == 'select' %}
+              <select id="{{ fid }}" class="field" name="{{ field.path }}" {{ 'disabled' if field.env_managed }}>
+                {% for opt in field.choices %}
+                <option value="{{ opt.value }}" {{ 'selected' if field.value == opt.value }}>{{ opt.label }}</option>
+                {% endfor %}
+              </select>
+              {% elif field.kind in ('int', 'float') %}
+              <div class="setting-input-wrap">
+                <input id="{{ fid }}" class="field" type="number" name="{{ field.path }}" value="{{ field.value }}"
+                       {% if field.min is not none %}min="{{ field.min }}"{% endif %}
+                       {% if field.max is not none %}max="{{ field.max }}"{% endif %}
+                       step="{{ '1' if field.kind == 'int' else 'any' }}"
+                       placeholder="{{ field.placeholder }}" {{ 'disabled' if field.env_managed }}>
+                {% if field.unit %}<span class="setting-unit">{{ field.unit }}</span>{% endif %}
+              </div>
+              {% elif field.kind == 'size' %}
+              <input id="{{ fid }}" class="field" type="text" name="{{ field.path }}" value="{{ field.value }}"
+                     placeholder="{{ field.placeholder }}" inputmode="text" spellcheck="false"
+                     {{ 'disabled' if field.env_managed }}>
+              {% elif field.kind == 'list' %}
+              <input id="{{ fid }}" class="field" type="text" name="{{ field.path }}" value="{{ field.value }}"
+                     placeholder="{{ field.placeholder }}" spellcheck="false" {{ 'disabled' if field.env_managed }}>
+              {% else %}
+              <input id="{{ fid }}" class="field{{ ' mono' if field.kind == 'path' }}" type="text" name="{{ field.path }}"
+                     value="{{ field.value }}" placeholder="{{ field.placeholder }}" autocomplete="off" spellcheck="false"
+                     {{ 'disabled' if field.env_managed }}>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+
+      <div class="card settings-actions">
+        <div class="row gap-2 wrap grow">
+          <button type="submit" class="btn btn-primary" id="settingsSave">Save settings</button>
+          <button type="submit" form="resetForm" class="btn btn-ghost" id="settingsReset"
+                  onclick="return confirm('Reset all settings to the YAML/environment baseline and delete the settings file?')">Reset to defaults</button>
+          <span class="small muted">Saved to <code>{{ summary.file }}</code>. Validation errors leave the running configuration and the file untouched.</span>
+        </div>
+      </div>
+    </form>
+    <form id="resetForm" method="post" action="/settings/reset" hidden></form>
+
+    <section id="disk-usage" class="settings-disk" aria-label="Disposable storage usage">
+      {% include "storage_card.html" %}
+    </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

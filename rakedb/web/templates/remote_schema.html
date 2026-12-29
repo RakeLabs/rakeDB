@@ -1,0 +1,22 @@
+<div class="small">
+  <div class="row spread" style="margin-bottom:6px">
+    <span class="badge badge-blue">remote source</span>
+    <span class="muted" style="font-size:10.5px">{{ summary.count }} files · {{ summary.total_size_bytes|human_size }}</span>
+  </div>
+  {% if summary.error %}
+  <div class="empty" style="color:var(--red)">{{ summary.error }}</div>
+  {% else %}
+  <div class="muted" style="margin:4px 0 8px">Nothing is downloaded when you select a connection. Queries stream file-by-file or stage compact Parquet automatically.</div>
+  <button type="button" class="btn btn-sm" hx-get="/schema-partial?compact={{ '1' if compact else '0' }}&discover=1" hx-target="#schemaPanel" hx-include="#source">Discover schema (reads 1 file)</button>
+  <div class="path-line" style="margin-top:8px">
+    <span class="path" title="{{ source }}">{{ source }}</span>
+  </div>
+  {% if summary.files %}
+  <div class="label" style="margin:8px 0 4px">First files</div>
+  <div class="mono" style="font-size:10.5px; color:var(--text-2)">
+    {% for f in summary.files[:8] %}<div class="truncate" title="{{ f.path }}">{{ f.name }} · {{ f.size|human_size }}</div>{% endfor %}
+    {% if summary.count > 8 %}<div class="muted">… +{{ summary.count - 8 }} more</div>{% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+</div>

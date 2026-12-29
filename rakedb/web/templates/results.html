@@ -1,0 +1,719 @@
+{% set offset = (page - 1) * page_size %}
+<div class="results-card">
+  <div class="results-h">
+    <div class="rtabs">
+      <button type="button" class="rtab active" onclick="showRTab(this,'r-results')">Results</button>
+      <button type="button" class="rtab" onclick="showRTab(this,'r-json')">JSON</button>
+      <button type="button" class="rtab" onclick="showRTab(this,'r-text')">Text</button>
+      <button type="button" class="rtab" onclick="showRTab(this,'r-profile')">Profile</button>
+      <button type="button" class="rtab" onclick="showRTab(this,'r-messages')">Messages</button>
+    </div>
+    <span class="result-summary">{{ total }} row{{ '' if total == 1 else 's' }}{% if per_file_summary %} · {{ per_file_summary }}{% endif %}{% if query_mode %} · {{ query_mode }}{% endif %} · page {{ page }}/{{ total_pages or 1 }} · {{ "%.1f"|format(duration_ms) }} ms{% if truncated %} · truncated{% endif %}</span>
+    <span class="row gap-1 ml-auto">
+      <input id="gridFilter" class="field" placeholder="Filter page…" title="Filter the rows on this page"
+             style="width:140px;height:26px;font-size:11.5px" oninput="filterGrid(this.value)">
+      <span id="gridFilterCount" class="small muted"></span>
+      <div class="dropdown">
+        <button type="button" class="btn btn-sm" onclick="toggleMenu('columnsMenu')">Columns</button>
+        <div id="columnsMenu" class="dropdown-menu" style="display:none; right:0; left:auto; width:320px">
+          <div class="dropdown-h">Column visibility · pin</div>
+          <div style="padding:6px 8px"><input id="columnsSearch" class="field" placeholder="Find a column…" style="width:100%;height:26px;font-size:11.5px" oninput="renderColumnsMenu(this.value)"></div>
+          <div id="columnsList" class="columns-list"></div>
+        </div>
+      </div>
+      <div class="dropdown">
+        <button type="button" class="btn btn-sm" onclick="toggleCopyMenu(event)">Copy as</button>
+        <div id="copyMenu" class="dropdown-menu" style="display:none; right:0; left:auto; width:160px">
+          <button type="button" class="menu-item" onclick="copyAs('tsv')">TSV</button>
+          <button type="button" class="menu-item" onclick="copyAs('csv')">CSV</button>
+          <button type="button" class="menu-item" onclick="copyAs('json')">JSON</button>
+          <button type="button" class="menu-item" onclick="copyAs('md')">Markdown</button>
+        </div>
+      </div>
+      <div class="dropdown">
+        <button type="button" class="btn btn-sm" onclick="toggleMenu('downloadMenu')">Download</button>
+        <div id="downloadMenu" class="dropdown-menu" style="display:none; right:0; left:auto; width:220px">
+          <button type="button" class="menu-item" onclick="downloadAs('csv')">CSV</button>
+          <button type="button" class="menu-item" onclick="downloadAs('tsv')">TSV</button>
+          <button type="button" class="menu-item" onclick="downloadAs('json')">JSON</button>
+          <div class="dropdown-h small" style="text-transform:none; font-weight:400">Visible rows; checked rows only when any are selected.</div>
+        </div>
+      </div>
+      {% if page > 1 %}<button class="btn btn-sm" hx-post="/query" hx-target="#results" hx-include="#qform" hx-vals='{"page": {{ page-1 }}, "sql": {{ sql|tojson }}, "source": {{ source|tojson }}, "page_size": {{ page_size }}}'>Prev</button>{% endif %}
+      {% if page < total_pages %}<button class="btn btn-sm" hx-post="/query" hx-target="#results" hx-include="#qform" hx-vals='{"page": {{ page+1 }}, "sql": {{ sql|tojson }}, "source": {{ source|tojson }}, "page_size": {{ page_size }}}'>Next</button>{% endif %}
+    </span>
+  </div>
+  {% if query_notice %}
+  <div class="small" style="margin:0 12px 8px; padding:7px 10px; border-radius:6px; background:var(--amber-weak); color:var(--amber)">
+    {{ query_notice }}
+  </div>
+  {% endif %}
+  <div class="results-body">
+    <div id="r-results" class="rtab-pane">
+      <div id="gridFilters" class="filter-chips" style="display:none"></div>
+      <div class="table-wrap">
+        <table class="sq results-grid" id="resultTable">
+          <thead><tr>
+            <th class="rownum">#</th>
+            <th class="rowsel"><input type="checkbox" id="rowSelAll" title="Select all rows on this page" onclick="toggleAllRows(this)"></th>
+            {% for c in columns %}
+            {% set idx = loop.index0 %}
+            <th data-col="{{ idx }}"
+                data-type="{{ column_types[idx] if column_types and idx < column_types|length else '' }}"
+                class="{{ 'num' if numeric_columns and idx < numeric_columns|length and numeric_columns[idx] else '' }}">
+              <div class="th-top">
+                <span class="th-name" title="Sort by {{ c }}" onclick="sortTable(this.closest('th'))">{{ c }}</span>
+                <button type="button" class="th-menu" title="Column actions" onclick="event.stopPropagation(); openColMenu(event, {{ idx }})">⋮</button>
+              </div>
+              {% if column_types and idx < column_types|length and column_types[idx] %}<div class="th-type">{{ column_types[idx] }}</div>{% endif %}
+              <span class="col-resize" title="Drag to resize" onmousedown="startResize(event, {{ idx }})"></span>
+            </th>
+            {% endfor %}
+          </tr></thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="rownum">{{ offset + loop.index }}</td>
+              <td class="rowsel"><input type="checkbox" class="row-check" onclick="rowSelChanged()"></td>
+              {% for cell in row %}
+              {% set idx = loop.index0 %}
+              <td class="{{ 'num' if numeric_columns and idx < numeric_columns|length and numeric_columns[idx] else '' }}" data-col="{{ idx }}"
+                  {% if cell is none %}data-null="1"{% endif %}>{% if cell is none %}<span class="null">NULL</span>
+                  {% elif cell is mapping or (cell is sequence and cell is not string) %}<div class="cell-json-wrap"><pre class="cell-json mono">{{ cell_json(cell) if cell_json else (cell|tojson) }}</pre><button type="button" class="cell-expand" title="Inspect value" onclick="inspectCell(this)">⤢</button></div>
+                  {% else %}{{ cell }}{% endif %}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if not rows %}<div class="empty">Query returned no rows.</div>{% endif %}
+    </div>
+
+    <div id="r-json" class="rtab-pane" style="display:none">
+      <div class="view-toolbar">
+        <span class="small muted">Current page as JSON · nulls preserved · nested values typed</span>
+        <button type="button" class="btn btn-sm ml-auto" onclick="copyView('json')">Copy JSON</button>
+      </div>
+      <pre id="jsonView" class="json-view mono"></pre>
+    </div>
+
+    <div id="r-text" class="rtab-pane" style="display:none">
+      <div class="view-toolbar">
+        <span class="small muted">Current page as tab-separated text</span>
+        <button type="button" class="btn btn-sm ml-auto" onclick="copyView('text')">Copy text</button>
+      </div>
+      <pre id="textView" class="text-view mono"></pre>
+    </div>
+
+    <div id="r-profile" class="rtab-pane" style="display:none">
+      <div class="view-toolbar">
+        <button type="button" class="btn btn-sm btn-primary"
+                hx-post="/profile" hx-target="#profileBody" hx-swap="innerHTML"
+                hx-include="#variablesInput, #functionsInput" hx-indicator="#profileSpin"
+                hx-vals='{"sql": {{ sql|tojson }}, "source": {{ source|tojson }}}'>Profile this result</button>
+        <span id="profileSpin" class="htmx-indicator muted small">profiling…</span>
+        <span class="small muted ml-auto">Runs the query once more for full-result statistics (nulls, distinct, min/max, top values).</span>
+      </div>
+      <div id="profileBody"><div class="empty">Click <strong>Profile this result</strong> to compute per-column statistics over the full result.</div></div>
+    </div>
+
+    <div id="r-messages" class="rtab-pane" style="display:none">
+      <div class="messages">
+        <div class="msg-row"><span class="msg-k">Status</span><span class="badge badge-green">success</span></div>
+        <div class="msg-row"><span class="msg-k">Total rows</span><span>{{ total }}</span></div>
+        <div class="msg-row"><span class="msg-k">Rows on page</span><span>{{ rows|length }}</span></div>
+        <div class="msg-row"><span class="msg-k">Page</span><span>{{ page }} / {{ total_pages or 1 }} · {{ page_size }} per page</span></div>
+        <div class="msg-row"><span class="msg-k">Duration</span><span>{{ "%.2f"|format(duration_ms) }} ms</span></div>
+        {% if query_notice %}
+        <div class="msg-row"><span class="msg-k">Notice</span><span>{{ query_notice }}</span></div>
+        {% endif %}
+        <div class="msg-row"><span class="msg-k">Source</span><span class="mono">{{ source }}</span></div>
+        <div class="msg-row"><span class="msg-k">Mode</span><span>{{ query_mode or 'local' }} · read-only · server-side pagination{% if per_file_summary %} · per-file{% endif %}{% if truncated %} · result truncated{% endif %}</span></div>
+        {% if per_file_errors %}
+        <div class="msg-row"><span class="msg-k">Files with errors</span><span>{{ per_file_errors|length }}</span></div>
+        <div class="msg-sep"></div>
+        <div class="label" style="margin-bottom:6px">Per-file errors</div>
+        <ul class="small mono" style="margin:0 0 10px; padding-left:16px; max-height:180px; overflow:auto">
+          {% for e in per_file_errors %}<li title="{{ e.error }}">{{ e.file }}: {{ e.error[:180] }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        <div class="msg-sep"></div>
+        <div class="label" style="margin-bottom:6px">SQL</div>
+        <pre class="sql-echo mono">{{ sql }}</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- cell context menu -->
+<div id="cellMenu" class="dropdown-menu cell-menu" style="display:none"></div>
+<!-- column menu -->
+<div id="colMenu" class="dropdown-menu cell-menu" style="display:none"></div>
+
+<!-- nested value inspector -->
+<div id="jsonModal" class="modal" style="display:none" onclick="if(event.target===this) closeJsonModal()">
+  <div class="modal-box json-modal-box">
+    <div class="modal-h">
+      <span id="jsonModalTitle" class="mono truncate">value</span>
+      <span class="row gap-1">
+        <button type="button" class="btn btn-sm" onclick="jsonExpand(true)">Expand all</button>
+        <button type="button" class="btn btn-sm" onclick="jsonExpand(false)">Collapse</button>
+        <button type="button" class="btn btn-sm" onclick="copyJsonRaw()">Copy value</button>
+        <button type="button" class="icon-btn" onclick="closeJsonModal()" title="Close">×</button>
+      </span>
+    </div>
+    <div id="jsonTree" class="json-tree mono"></div>
+  </div>
+</div>
+
+<script>
+  /* ── results workbench ──────────────────────────────────────────────────
+     This script is re-executed whenever a result is swapped in. Functions
+     may be re-declared (same code), but document-level listeners must be
+     registered exactly once. */
+  var pageFilters = [];
+  var colState = [];
+  var jsonRaw = '';
+
+  function showRTab(btn, id){
+    btn.parentElement.querySelectorAll('.rtab').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    btn.closest('.results-card').querySelectorAll('.rtab-pane').forEach(function(p){ p.style.display = 'none'; });
+    document.getElementById(id).style.display = '';
+    if (id === 'r-json') renderJsonView();
+    if (id === 'r-text') renderTextView();
+  }
+
+  function visibleColumns(){
+    var cols = [];
+    document.querySelectorAll('#resultTable thead th[data-col]').forEach(function(th){
+      if (th.style.display === 'none') return;
+      cols.push({
+        idx: parseInt(th.getAttribute('data-col'), 10),
+        name: th.querySelector('.th-name').innerText,
+        type: th.getAttribute('data-type') || ''
+      });
+    });
+    return cols;
+  }
+
+  function tableData(){
+    var t = document.getElementById('resultTable');
+    if (!t) return {cols: [], rows: [], types: []};
+    var cols = visibleColumns();
+    var rows = [];
+    var anySelected = !!t.querySelector('tbody .row-check:checked');
+    t.querySelectorAll('tbody tr').forEach(function(tr){
+      if (tr.style.display === 'none') return;
+      var check = tr.querySelector('.row-check');
+      if (anySelected && check && !check.checked) return;
+      var cells = {};
+      tr.querySelectorAll('td[data-col]').forEach(function(td){
+        var idx = parseInt(td.getAttribute('data-col'), 10);
+        if (td.style.display === 'none') return;
+        if (td.getAttribute('data-null')) { cells[idx] = null; return; }
+        var pre = td.querySelector('.cell-json');
+        if (pre) {
+          try { cells[idx] = JSON.parse(pre.textContent); }
+          catch (e) { cells[idx] = pre.textContent; }
+          return;
+        }
+        cells[idx] = td.innerText;
+      });
+      rows.push(cols.map(function(c){ return Object.prototype.hasOwnProperty.call(cells, c.idx) ? cells[c.idx] : null; }));
+    });
+    return {cols: cols.map(function(c){ return c.name; }),
+            rows: rows,
+            types: cols.map(function(c){ return c.type; })};
+  }
+
+  function cellText(v){
+    if (v === null) return 'NULL';
+    if (typeof v === 'object') return JSON.stringify(v);
+    return String(v);
+  }
+
+  function copyAs(fmt){
+    var d = tableData(), text = '';
+    if (fmt === 'tsv') {
+      text = [d.cols.join('\t')].concat(d.rows.map(function(r){ return r.map(cellText).join('\t'); })).join('\n');
+    } else if (fmt === 'csv') {
+      function esc(v){ v = cellText(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+      text = [d.cols.map(esc).join(',')].concat(d.rows.map(function(r){ return r.map(esc).join(','); })).join('\n');
+    } else if (fmt === 'json') {
+      text = JSON.stringify(typedRows(d), null, 2);
+    } else {
+      text = '| ' + d.cols.join(' | ') + ' |\n|' + d.cols.map(function(){ return ' --- '; }).join('|') + '|\n'
+           + d.rows.map(function(r){ return '| ' + r.map(cellText).join(' | ') + ' |'; }).join('\n');
+    }
+    if (navigator.clipboard) navigator.clipboard.writeText(text);
+    toast('Copied as ' + fmt.toUpperCase());
+  }
+
+  function downloadAs(fmt){
+    var d = tableData(), text = '', mime = 'text/plain', ext = fmt;
+    if (fmt === 'json') {
+      text = JSON.stringify(typedRows(d), null, 2); mime = 'application/json';
+    } else {
+      var sep = fmt === 'csv' ? ',' : '\t';
+      function esc(v){
+        v = cellText(v);
+        return fmt === 'csv' && /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v.replace(/\t/g, ' ');
+      }
+      text = [d.cols.map(esc).join(sep)].concat(d.rows.map(function(r){ return r.map(esc).join(sep); })).join('\n');
+      mime = fmt === 'csv' ? 'text/csv' : 'text/tab-separated-values';
+    }
+    var blob = new Blob([text], {type: mime + ';charset=utf-8'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'rakedb-result.' + ext;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+    toast('Downloaded ' + fmt.toUpperCase());
+  }
+
+  function typedRows(d){
+    return d.rows.map(function(r){
+      var o = {};
+      d.cols.forEach(function(c, i){
+        var v = r[i], t = (d.types[i] || '').toUpperCase();
+        if (v === null) { o[c] = null; return; }
+        if (typeof v === 'object') { o[c] = v; return; }
+        if (/^(U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?|DECIMAL|NUMERIC|DOUBLE|FLOAT|REAL)/.test(t) && v !== '' && !isNaN(Number(v))) { o[c] = Number(v); return; }
+        if (/^BOOL/.test(t)) { o[c] = /^true$/i.test(v); return; }
+        o[c] = v;
+      });
+      return o;
+    });
+  }
+
+  function renderJsonView(){
+    var d = tableData();
+    document.getElementById('jsonView').textContent = JSON.stringify(typedRows(d), null, 2);
+  }
+  function renderTextView(){
+    var d = tableData();
+    var lines = [d.cols.join('\t')];
+    d.rows.forEach(function(r){ lines.push(r.map(function(v){ return cellText(v).replace(/\t/g, ' '); }).join('\t')); });
+    document.getElementById('textView').textContent = lines.join('\n');
+  }
+  function copyView(which){
+    var el = document.getElementById(which === 'json' ? 'jsonView' : 'textView');
+    if (navigator.clipboard) navigator.clipboard.writeText(el.textContent);
+    toast('Copied ' + which.toUpperCase());
+  }
+
+  /* ── filtering: text + per-column chips ─────────────────────────────── */
+  function filterGrid(q){
+    applyFilters();
+  }
+  function applyFilters(){
+    var q = (document.getElementById('gridFilter').value || '').toLowerCase();
+    var shown = 0, all = 0;
+    document.querySelectorAll('#resultTable tbody tr').forEach(function(tr){
+      all++;
+      var ok = !q || tr.innerText.toLowerCase().indexOf(q) !== -1;
+      if (ok) {
+        ok = pageFilters.every(function(f){
+          var td = tr.querySelector('td[data-col="' + f.idx + '"]');
+          var v = td ? td.innerText.trim() : '';
+          return f.op === '=' ? v === f.value : v !== f.value;
+        });
+      }
+      tr.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    var label = document.getElementById('gridFilterCount');
+    if (label) label.textContent = (q || pageFilters.length) ? shown + ' of ' + all : '';
+  }
+  function addFilter(idx, op, value){
+    pageFilters.push({idx: idx, op: op, value: value});
+    renderFilterChips();
+    applyFilters();
+  }
+  function removeFilter(i){
+    pageFilters.splice(i, 1);
+    renderFilterChips();
+    applyFilters();
+  }
+  function clearFilters(){
+    pageFilters = [];
+    renderFilterChips();
+    applyFilters();
+  }
+  function renderFilterChips(){
+    var box = document.getElementById('gridFilters');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!pageFilters.length) { box.style.display = 'none'; return; }
+    box.style.display = 'flex';
+    pageFilters.forEach(function(f, i){
+      var name = '';
+      var th = document.querySelector('#resultTable thead th[data-col="' + f.idx + '"] .th-name');
+      if (th) name = th.innerText;
+      var chip = document.createElement('span');
+      chip.className = 'filter-chip';
+      chip.title = name + ' ' + (f.op === '=' ? '=' : '≠') + ' ' + f.value;
+      var label = name + ' ' + (f.op === '=' ? '=' : '≠') + ' ' + (f.value.length > 40 ? f.value.slice(0, 40) + '…' : f.value);
+      chip.appendChild(document.createTextNode(label));
+      var x = document.createElement('button');
+      x.type = 'button'; x.className = 'chip-x'; x.textContent = '×';
+      x.onclick = function(){ removeFilter(i); };
+      chip.appendChild(x);
+      box.appendChild(chip);
+    });
+    var clear = document.createElement('button');
+    clear.type = 'button'; clear.className = 'btn btn-sm'; clear.textContent = 'Clear filters';
+    clear.onclick = clearFilters;
+    box.appendChild(clear);
+  }
+
+  /* ── cell context menu ─────────────────────────────────────────────── */
+  function openCellMenu(x, y, td){
+    var menu = document.getElementById('cellMenu');
+    if (!menu) return;
+    menu.innerHTML = '';
+    var idx = parseInt(td.getAttribute('data-col'), 10);
+    var th = document.querySelector('#resultTable thead th[data-col="' + idx + '"] .th-name');
+    var name = th ? th.innerText : '';
+    var pre = td.querySelector('.cell-json');
+    var value = pre ? pre.textContent : td.innerText;
+    var items = [];
+    if (pre) items.push(['Inspect value', function(){ inspectCell(td.querySelector('.cell-expand')); }]);
+    items.push(['Copy value', function(){ if (navigator.clipboard) navigator.clipboard.writeText(value); toast('Value copied'); }]);
+    items.push(['Copy column name', function(){ if (navigator.clipboard) navigator.clipboard.writeText(name); toast('Column name copied'); }]);
+    items.push(['Filter by this value', function(){ addFilter(idx, '=', td.innerText.trim()); }]);
+    items.push(['Exclude this value', function(){ addFilter(idx, '!=', td.innerText.trim()); }]);
+    if (pageFilters.length) items.push(['Clear filters', clearFilters]);
+    items.forEach(function(it){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'menu-item'; b.textContent = it[0];
+      b.onclick = function(){ it[1](); menu.style.display = 'none'; };
+      menu.appendChild(b);
+    });
+    menu.style.display = 'block';
+    var w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 8)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 8)) + 'px';
+  }
+
+  /* ── column controls: hide / pin / resize / reorder ─────────────────── */
+  function initColumns(){
+    colState = [];
+    document.querySelectorAll('#resultTable thead th[data-col]').forEach(function(th){
+      colState.push({
+        idx: parseInt(th.getAttribute('data-col'), 10),
+        name: th.querySelector('.th-name').innerText,
+        visible: true, pinned: false
+      });
+    });
+    renderColumnsMenu();
+  }
+  function colByIdx(idx){ return colState.filter(function(c){ return c.idx === idx; })[0]; }
+  function renderColumnsMenu(q){
+    var box = document.getElementById('columnsList');
+    if (!box) return;
+    q = (q || '').toLowerCase();
+    box.innerHTML = '';
+    colState.forEach(function(c){
+      if (q && c.name.toLowerCase().indexOf(q) === -1) return;
+      var row = document.createElement('div');
+      row.className = 'col-menu-row';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c.visible;
+      cb.onchange = function(){ c.visible = cb.checked; applyColumns(); };
+      var label = document.createElement('span'); label.className = 'mono small grow truncate'; label.textContent = c.name;
+      var pin = document.createElement('button');
+      pin.type = 'button'; pin.className = 'icon-btn' + (c.pinned ? ' active' : '');
+      pin.title = c.pinned ? 'Unpin column' : 'Pin column to the left';
+      pin.textContent = c.pinned ? '📌' : '⇤';
+      pin.onclick = function(){ c.pinned = !c.pinned; applyColumns(); renderColumnsMenu(document.getElementById('columnsSearch').value); };
+      row.appendChild(cb); row.appendChild(label); row.appendChild(pin);
+      box.appendChild(row);
+    });
+  }
+  function applyColumns(){
+    colState.forEach(function(c){
+      document.querySelectorAll('#resultTable [data-col="' + c.idx + '"]').forEach(function(el){
+        el.style.display = c.visible ? '' : 'none';
+      });
+    });
+    updatePinOffsets();
+  }
+  function updatePinOffsets(){
+    var left = 0;
+    colState.forEach(function(c){
+      var cells = document.querySelectorAll('#resultTable [data-col="' + c.idx + '"]');
+      if (c.pinned && c.visible) {
+        cells.forEach(function(el){
+          el.classList.add('pinned');
+          el.style.left = left + 'px';
+        });
+        var th = document.querySelector('#resultTable thead [data-col="' + c.idx + '"]');
+        left += th ? th.getBoundingClientRect().width : 0;
+      } else {
+        cells.forEach(function(el){ el.classList.remove('pinned'); el.style.left = ''; });
+      }
+    });
+  }
+  function openColMenu(ev, idx){
+    var menu = document.getElementById('colMenu');
+    if (!menu) return;
+    ev.preventDefault(); ev.stopPropagation();
+    menu.innerHTML = '';
+    var c = colByIdx(idx);
+    if (!c) return;
+    var actions = [
+      [c.visible ? 'Hide column' : 'Show column', function(){ c.visible = !c.visible; applyColumns(); renderColumnsMenu(); }],
+      [c.pinned ? 'Unpin column' : 'Pin column left', function(){ c.pinned = !c.pinned; applyColumns(); renderColumnsMenu(); }],
+      ['Copy column name', function(){ if (navigator.clipboard) navigator.clipboard.writeText(c.name); toast('Column name copied'); }],
+      ['Move left', function(){ moveColumn(idx, -1); }],
+      ['Move right', function(){ moveColumn(idx, 1); }]
+    ];
+    actions.forEach(function(a){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'menu-item'; b.textContent = a[0];
+      b.onclick = function(){ a[1](); menu.style.display = 'none'; };
+      menu.appendChild(b);
+    });
+    menu.style.display = 'block';
+    menu.style.left = Math.min(ev.clientX, window.innerWidth - menu.offsetWidth - 8) + 'px';
+    menu.style.top = Math.min(ev.clientY, window.innerHeight - menu.offsetHeight - 8) + 'px';
+  }
+  function moveColumn(idx, delta){
+    var table = document.getElementById('resultTable');
+    var th = table.querySelector('thead th[data-col="' + idx + '"]');
+    if (!th) return;
+    var sibling = delta < 0 ? th.previousElementSibling : th.nextElementSibling;
+    if (!sibling || !sibling.hasAttribute('data-col')) return;
+    var other = parseInt(sibling.getAttribute('data-col'), 10);
+    swapColumns(idx, other);
+  }
+  function swapColumns(a, b){
+    var table = document.getElementById('resultTable');
+    function swap(selectorA, selectorB){
+      var nodeA = table.querySelector(selectorA);
+      var nodeB = table.querySelector(selectorB);
+      if (!nodeA || !nodeB) return;
+      var marker = document.createComment('');
+      nodeA.parentNode.insertBefore(marker, nodeA);
+      nodeB.parentNode.insertBefore(nodeA, nodeB);
+      marker.parentNode.insertBefore(nodeB, marker);
+      marker.parentNode.removeChild(marker);
+    }
+    swap('thead th[data-col="' + a + '"]', 'thead th[data-col="' + b + '"]');
+    table.querySelectorAll('tbody tr').forEach(function(tr){
+      var tdA = tr.querySelector('td[data-col="' + a + '"]');
+      var tdB = tr.querySelector('td[data-col="' + b + '"]');
+      if (!tdA || !tdB) return;
+      var marker = document.createComment('');
+      tdA.parentNode.insertBefore(marker, tdA);
+      tdB.parentNode.insertBefore(tdA, tdB);
+      marker.parentNode.insertBefore(tdB, marker);
+      marker.parentNode.removeChild(marker);
+    });
+    updatePinOffsets();
+  }
+  function startResize(ev, idx){
+    ev.preventDefault(); ev.stopPropagation();
+    var th = document.querySelector('#resultTable thead th[data-col="' + idx + '"]');
+    if (!th) return;
+    var startX = ev.clientX, startW = th.getBoundingClientRect().width;
+    function move(e){
+      var w = Math.max(56, startW + (e.clientX - startX));
+      th.style.width = w + 'px';
+      th.style.minWidth = w + 'px';
+      updatePinOffsets();
+    }
+    function up(){
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      document.body.style.cursor = '';
+    }
+    document.body.style.cursor = 'col-resize';
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  }
+
+  /* ── row selection ─────────────────────────────────────────────────── */
+  function toggleAllRows(cb){
+    document.querySelectorAll('#resultTable tbody tr').forEach(function(tr){
+      if (tr.style.display === 'none') return;
+      var c = tr.querySelector('.row-check');
+      if (c) c.checked = cb.checked;
+    });
+  }
+  function rowSelChanged(){
+    var all = document.querySelectorAll('#resultTable tbody .row-check');
+    var checked = document.querySelectorAll('#resultTable tbody .row-check:checked');
+    var head = document.getElementById('rowSelAll');
+    if (head) {
+      head.checked = all.length > 0 && checked.length === all.length;
+      head.indeterminate = checked.length > 0 && checked.length < all.length;
+    }
+  }
+
+  /* ── sorting ───────────────────────────────────────────────────────── */
+  function sortTable(th){
+    var table = th.closest('table'), tbody = table.querySelector('tbody');
+    var idx = Array.prototype.indexOf.call(th.parentElement.children, th);
+    var dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
+    th.parentElement.querySelectorAll('th').forEach(function(h){ delete h.dataset.dir; });
+    th.dataset.dir = dir;
+    var type = (th.getAttribute('data-type') || '').toUpperCase();
+    var numeric = /^(U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?|DECIMAL|NUMERIC|DOUBLE|FLOAT|REAL)/.test(type);
+    var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+    rows.sort(function(a, b){
+      var ac = a.children[idx], bc = b.children[idx];
+      var an = ac && ac.getAttribute('data-null'), bn = bc && bc.getAttribute('data-null');
+      if (an && !bn) return 1;
+      if (bn && !an) return -1;
+      if (an && bn) return 0;
+      var av = ac ? ac.innerText : '', bv = bc ? bc.innerText : '';
+      var cmp;
+      if (numeric) {
+        var x = parseFloat(av), y = parseFloat(bv);
+        cmp = (!isNaN(x) && !isNaN(y)) ? x - y : av.localeCompare(bv);
+      } else {
+        cmp = av.localeCompare(bv, undefined, {numeric: true});
+      }
+      return dir === 'asc' ? cmp : -cmp;
+    });
+    rows.forEach(function(r){ tbody.appendChild(r); });
+  }
+
+  /* ── nested value inspector ────────────────────────────────────────── */
+  function inspectCell(btn){
+    if (!btn) return;
+    var wrap = btn.closest('.cell-json-wrap');
+    var pre = wrap ? wrap.querySelector('.cell-json') : null;
+    var td = btn.closest('td');
+    var idx = td ? td.getAttribute('data-col') : null;
+    var th = idx !== null ? document.querySelector('#resultTable thead th[data-col="' + idx + '"] .th-name') : null;
+    openJsonModal(th ? th.innerText : 'value', pre ? pre.textContent : '');
+  }
+  function openJsonModal(title, raw){
+    var modal = document.getElementById('jsonModal');
+    if (!modal) return;
+    jsonRaw = raw;
+    document.getElementById('jsonModalTitle').textContent = title;
+    var tree = document.getElementById('jsonTree');
+    tree.innerHTML = '';
+    var value, ok = true;
+    try { value = JSON.parse(raw); } catch (e) { ok = false; }
+    if (!ok) {
+      var pre = document.createElement('pre');
+      pre.className = 'small';
+      pre.style.whiteSpace = 'pre-wrap';
+      pre.textContent = raw;
+      tree.appendChild(pre);
+    } else {
+      tree.appendChild(renderJsonNode('$', value, '$', 0));
+    }
+    modal.style.display = 'flex';
+  }
+  function closeJsonModal(){
+    var modal = document.getElementById('jsonModal');
+    if (modal) modal.style.display = 'none';
+  }
+  function jsonExpand(open){
+    document.querySelectorAll('#jsonTree details').forEach(function(d){ d.open = open; });
+  }
+  function copyJsonRaw(){
+    if (navigator.clipboard) navigator.clipboard.writeText(jsonRaw);
+    toast('Value copied');
+  }
+  function childPath(parent, key, isArray){
+    if (isArray) return parent + '[' + key + ']';
+    var k = String(key);
+    return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? parent + '.' + k : parent + '[' + JSON.stringify(k) + ']';
+  }
+  function copyPath(path){
+    if (navigator.clipboard) navigator.clipboard.writeText(path);
+    toast('Path copied');
+  }
+  function renderJsonNode(key, value, path, depth){
+    var isObj = value !== null && typeof value === 'object';
+    if (!isObj) return jsonLeaf(key, value, path);
+    var isArr = Array.isArray(value);
+    var keys = isArr ? value.map(function(_, i){ return i; }) : Object.keys(value);
+    var details = document.createElement('details');
+    details.className = 'jt-node';
+    if (depth < 2) details.open = true;
+    var summary = document.createElement('summary');
+    var k = document.createElement('span'); k.className = 'jt-key'; k.textContent = String(key);
+    var kind = document.createElement('span'); kind.className = 'jt-kind';
+    kind.textContent = (isArr ? 'array' : 'object') + ' · ' + keys.length + (isArr ? ' items' : ' keys');
+    var cp = document.createElement('button');
+    cp.type = 'button'; cp.className = 'jt-copy'; cp.title = 'Copy path'; cp.textContent = '⧉';
+    cp.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); copyPath(path); };
+    summary.appendChild(k); summary.appendChild(kind); summary.appendChild(cp);
+    details.appendChild(summary);
+    var box = document.createElement('div'); box.className = 'jt-children';
+    var limit = Math.min(keys.length, 500);
+    for (var i = 0; i < limit; i++) {
+      var kk = keys[i];
+      box.appendChild(renderJsonNode(kk, value[kk], childPath(path, kk, isArr), depth + 1));
+    }
+    if (keys.length > limit) {
+      var more = document.createElement('div');
+      more.className = 'jt-more'; more.textContent = '… ' + (keys.length - limit) + ' more';
+      box.appendChild(more);
+    }
+    details.appendChild(box);
+    return details;
+  }
+  function jsonLeaf(key, value, path){
+    var row = document.createElement('div');
+    row.className = 'jt-leaf';
+    var k = document.createElement('span'); k.className = 'jt-key'; k.textContent = String(key);
+    var v = document.createElement('span');
+    v.className = 'jt-val ' + (value === null ? 'jt-null' : 'jt-' + typeof value);
+    v.textContent = value === null ? 'NULL' : (typeof value === 'string' ? JSON.stringify(value) : String(value));
+    var cp = document.createElement('button');
+    cp.type = 'button'; cp.className = 'jt-copy'; cp.title = 'Copy path'; cp.textContent = '⧉';
+    cp.onclick = function(){ copyPath(path); };
+    row.appendChild(k); row.appendChild(v); row.appendChild(cp);
+    return row;
+  }
+
+  /* ── menus (shared) ────────────────────────────────────────────────── */
+  function toggleCopyMenu(ev){
+    var m = document.getElementById('copyMenu');
+    m.style.display = m.style.display === 'none' ? 'block' : 'none';
+    ev.stopPropagation();
+  }
+
+  /* Register document-level listeners once, even though this script is
+     re-executed on every result swap. */
+  if (!window.__sqResultsHooked) {
+    window.__sqResultsHooked = true;
+    document.addEventListener('click', function(ev){
+      var m = document.getElementById('copyMenu');
+      if (m) m.style.display = 'none';
+      var cm = document.getElementById('cellMenu');
+      if (cm && !ev.target.closest('.cell-menu')) cm.style.display = 'none';
+      var colm = document.getElementById('colMenu');
+      if (colm && !ev.target.closest('.cell-menu')) colm.style.display = 'none';
+    });
+    document.addEventListener('contextmenu', function(ev){
+      var td = ev.target && ev.target.closest ? ev.target.closest('#resultTable td[data-col]') : null;
+      if (!td) return;
+      ev.preventDefault();
+      openCellMenu(ev.clientX, ev.clientY, td);
+    });
+    document.addEventListener('keydown', function(ev){
+      if (ev.key !== 'Escape') return;
+      closeJsonModal();
+      ['cellMenu', 'colMenu', 'copyMenu', 'downloadMenu', 'columnsMenu'].forEach(function(id){
+        var el = document.getElementById(id); if (el) el.style.display = 'none';
+      });
+    });
+    window.addEventListener('resize', function(){ updatePinOffsets(); });
+  }
+
+  if (document.getElementById('resultTable')) {
+    initColumns();
+    rowSelChanged();
+  }
+</script>

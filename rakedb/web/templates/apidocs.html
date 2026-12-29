@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block heading %}API reference{% endblock %}
+{% block headingsub %}HTTP endpoints from the live OpenAPI schema{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page api-page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Reference</div>
+      <h2 class="page-title">{{ api_title }} HTTP API</h2>
+      <p class="page-sub">{{ api_description }}</p>
+    </div>
+    <div class="row gap-1 wrap api-head-actions">
+      <span class="badge badge-slate">v{{ api_version }}</span>
+      <span class="badge {{ 'badge-green' if auth_enabled else 'badge-amber' }}">
+        {{ 'Authentication enabled' if auth_enabled else 'Authentication disabled · loopback only' }}
+      </span>
+      <a class="btn btn-sm" href="{{ schema_url }}">OpenAPI JSON</a>
+      <a class="btn btn-sm" href="/docs/reference/api-reference">Endpoint guide</a>
+    </div>
+  </div>
+
+  <div class="api-layout">
+    <aside class="api-toc" aria-label="API sections">
+      <div class="card api-toc-card">
+        <div class="card-h"><span>Endpoints</span><span class="badge badge-slate">{{ operation_count }}</span></div>
+        <div class="card-b api-toc-body">
+          <input id="apiSearch" class="field" type="search" placeholder="Filter endpoints..." aria-label="Filter endpoints" autocomplete="off">
+          <div class="row gap-1" style="margin:8px 0 10px">
+            <button type="button" class="btn btn-sm" id="apiExpandAll">Expand all</button>
+            <button type="button" class="btn btn-sm" id="apiCollapseAll">Collapse all</button>
+          </div>
+          <nav class="api-toc-list" aria-label="Endpoint index">
+            {% for group in groups %}
+            <div class="api-toc-group" data-api-toc-group>
+              <a href="#api-{{ group.key }}" class="api-toc-title">{{ group.title }} <span class="badge badge-slate">{{ group.ops|length }}</span></a>
+              <div class="api-toc-ops">
+                {% for op in group.ops %}
+                <a href="#{{ op.anchor }}" class="api-toc-op" data-api-toc-op="{{ op.anchor }}">
+                  <span class="api-method api-method-{{ op.method_lower }}">{{ op.method }}</span>
+                  <code>{{ op.path }}</code>
+                </a>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </nav>
+          <div id="apiNoResults" class="small muted" hidden style="margin-top:8px">No endpoints match that filter.</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="api-groups">
+      {% for group in groups %}
+      <section class="card api-group" id="api-{{ group.key }}" data-api-group>
+        <div class="card-h">
+          <span>{{ group.title }}</span>
+          <span class="badge badge-slate">{{ group.ops|length }} endpoint{{ '' if group.ops|length == 1 else 's' }}</span>
+        </div>
+        {% if group.description %}<div class="api-group-desc">{{ group.description }}</div>{% endif %}
+        <div class="api-ops">
+          {% for op in group.ops %}
+          <details class="api-op" id="{{ op.anchor }}" data-api-op data-search="{{ op.search }}">
+            <summary class="api-op-summary">
+              <span class="api-method api-method-{{ op.method_lower }}">{{ op.method }}</span>
+              <code class="api-op-path">{{ op.path }}</code>
+              <span class="api-op-title">{{ op.summary }}</span>
+              {% if op.needs_auth %}<span class="api-lock" title="Requires authentication" aria-label="Requires authentication">auth</span>{% endif %}
+            </summary>
+            <div class="api-op-body">
+              {% if op.description %}<p class="api-op-desc">{{ op.description }}</p>{% endif %}
+              {% if op.parameters %}
+              <div class="api-sub">Parameters</div>
+              <div class="table-wrap">
+                <table class="sq api-table">
+                  <thead><tr><th>name</th><th>in</th><th>type</th><th>required</th><th>description</th></tr></thead>
+                  <tbody>
+                  {% for p in op.parameters %}
+                    <tr>
+                      <td><code>{{ p.name }}</code></td>
+                      <td>{{ p.in }}</td>
+                      <td><code>{{ p.type }}</code></td>
+                      <td>{{ 'yes' if p.required else 'no' }}</td>
+                      <td>{{ p.description or '—' }}</td>
+                    </tr>
+                  {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+              {% if op.body %}
+              <div class="api-sub">Request body <span class="badge badge-slate">{{ op.body.content_type }}</span></div>
+              {% if op.body.fields %}
+              <div class="table-wrap">
+                <table class="sq api-table">
+                  <thead><tr><th>field</th><th>type</th><th>required</th><th>default</th><th>description</th></tr></thead>
+                  <tbody>
+                  {% for f in op.body.fields %}
+                    <tr>
+                      <td><code>{{ f.name }}</code></td>
+                      <td><code>{{ f.type }}</code></td>
+                      <td>{{ 'yes' if f.required else 'no' }}</td>
+                      <td>{% if f.default %}<code>{{ f.default }}</code>{% else %}—{% endif %}</td>
+                      <td>{{ f.description or '—' }}</td>
+                    </tr>
+                  {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% else %}
+              <div class="small muted">No fields documented.</div>
+              {% endif %}
+              {% endif %}
+              <div class="api-sub">Responses</div>
+              <div class="table-wrap">
+                <table class="sq api-table">
+                  <thead><tr><th style="width:70px">status</th><th>description</th><th>content</th></tr></thead>
+                  <tbody>
+                  {% for r in op.responses %}
+                    <tr>
+                      <td><code>{{ r.code }}</code></td>
+                      <td>{{ r.description }}</td>
+                      <td class="small muted">{{ r.content_types or '—' }}</td>
+                    </tr>
+                  {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var ops = Array.prototype.slice.call(document.querySelectorAll('[data-api-op]'));
+  var groups = Array.prototype.slice.call(document.querySelectorAll('[data-api-group]'));
+  var tocOps = Array.prototype.slice.call(document.querySelectorAll('[data-api-toc-op]'));
+  var tocGroups = Array.prototype.slice.call(document.querySelectorAll('[data-api-toc-group]'));
+  var input = document.getElementById('apiSearch');
+  var noResults = document.getElementById('apiNoResults');
+  function applyFilter(){
+    var q = input ? input.value.trim().toLowerCase() : '';
+    var shown = 0;
+    ops.forEach(function(op){
+      var hit = !q || (op.getAttribute('data-search') || '').indexOf(q) !== -1;
+      op.hidden = !hit;
+      if (hit) { shown++; if (q) op.open = true; }
+    });
+    groups.forEach(function(g){
+      g.hidden = !g.querySelector('[data-api-op]:not([hidden])');
+    });
+    tocOps.forEach(function(a){
+      var target = document.getElementById(a.getAttribute('data-api-toc-op'));
+      a.hidden = !target || target.hidden;
+    });
+    tocGroups.forEach(function(g){
+      g.hidden = !g.querySelector('[data-api-toc-op]:not([hidden])');
+    });
+    if (noResults) noResults.hidden = shown > 0;
+  }
+  if (input) input.addEventListener('input', applyFilter);
+  var expand = document.getElementById('apiExpandAll');
+  if (expand) expand.addEventListener('click', function(){
+    ops.forEach(function(op){ if (!op.hidden) op.open = true; });
+  });
+  var collapse = document.getElementById('apiCollapseAll');
+  if (collapse) collapse.addEventListener('click', function(){
+    ops.forEach(function(op){ op.open = false; });
+  });
+  function openHash(){
+    if (!location.hash) return;
+    var el = document.getElementById(location.hash.slice(1));
+    if (el && el.tagName === 'DETAILS') {
+      el.open = true;
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+    }
+  }
+  window.addEventListener('hashchange', openHash);
+  openHash();
+})();
+</script>
+{% endblock %}

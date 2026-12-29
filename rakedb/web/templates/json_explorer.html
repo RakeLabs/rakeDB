@@ -1,0 +1,432 @@
+{% extends "base.html" %}
+{% set active = 'json' %}
+{% block heading %}JSON Explorer{% endblock %}
+{% block headingsub %}browse nested documents · copy paths{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<script>window.RAKEDB_JSON_FILE = {{ initial_file|default('', true)|tojson }};</script>
+<div class="page">
+
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Data workspace</div>
+      <h2 class="page-title">JSON Explorer</h2>
+      <p class="page-sub">Inspect a document's nested structure, search keys, and copy the JSONPath or SQL expression for the field you need. Read-only; large documents are bounded.</p>
+    </div>
+    <div class="workflow-steps" aria-label="Data workflow">
+      <span class="workflow-step done">1 Source</span>
+      <span class="workflow-step done">2 Explore</span>
+      <span class="workflow-step active">3 Query</span>
+    </div>
+  </div>
+
+  <div class="card source-bar">
+    <div class="card-b">
+      <div class="source-form source-form-main">
+        <span class="label" style="flex:0 0 auto;margin:0">Document</span>
+        <input id="jsonSource" class="field mono grow" value="{{ source }}"
+               placeholder="file · folder · glob · sftp:// · https:// · pasted JSON"
+               aria-label="Document source"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();loadTree(false);}">
+        <button type="button" class="btn btn-primary" onclick="loadTree(false)">Load</button>
+        <button type="button" class="btn" onclick="togglePaste()" aria-controls="pasteBox">Paste JSON</button>
+        {% if source %}
+        <a class="btn" href="/explore?source={{ source|urlencode }}">Explorer</a>
+        <a class="btn" href="/schema?source={{ source|urlencode }}">Schema</a>
+        <a class="btn" href="/?source={{ source|urlencode }}">Query</a>
+        {% endif %}
+      </div>
+      <div class="row gap-1 wrap" style="margin-top:8px">
+        <span class="label" style="flex:0 0 auto">Saved</span>
+        <select id="jsonSaved" class="field" style="min-width:240px;max-width:60%" aria-label="Saved connection">
+          <option value="">Choose a connection…</option>
+          {% for s in saved_sources %}
+          <option value="{{ s.id }}" data-value="{{ s.value }}">{{ s.name }} · {{ s.kind }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn btn-sm" onclick="useSaved()">Use</button>
+        <span id="jsonStatus" class="small muted" role="status">{% if not source %}choose a source or paste JSON{% endif %}</span>
+      </div>
+      <div class="row gap-1" id="jsonFilesRow" style="display:none;margin-top:8px">
+        <span class="label" style="flex:0 0 auto">File</span>
+        <select id="jsonFile" class="field mono grow" onchange="loadTree(true)" aria-label="File in source"></select>
+      </div>
+      <div id="pasteBox" style="display:none;margin-top:10px">
+        <textarea id="jsonPaste" class="field mono" rows="6" placeholder='Paste any JSON here, e.g. {"a": [1, 2]}' aria-label="Pasted JSON"></textarea>
+        <div class="row gap-1" style="margin-top:6px">
+          <button type="button" class="btn btn-sm btn-primary" onclick="parsePaste()">Explore pasted JSON</button>
+          <span id="pasteStatus" class="small muted"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-b" style="padding:9px 12px">
+      <div class="row gap-1 wrap">
+        <input id="jsonFilter" class="field" placeholder="Filter keys…" oninput="filterTree(this.value)" style="width:220px" aria-label="Filter keys">
+        <button type="button" class="btn btn-sm" onclick="expandAll(true)">Expand all</button>
+        <button type="button" class="btn btn-sm" onclick="expandAll(false)">Collapse</button>
+        <label class="small muted row" style="gap:4px">open depth
+          <input id="jsonDepth" type="number" value="2" min="1" max="20" class="field"
+                 style="width:58px;height:26px;padding:0 6px"></label>
+        <span id="jsonStats" class="small muted ml-auto" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="json-explorer-grid">
+    <div class="card">
+      <div class="card-h"><span>Structure</span><span class="small muted">click any node</span></div>
+      <div id="jsonDoc" class="json-doc mono"></div>
+    </div>
+
+    <aside class="card json-path-card">
+      <div class="card-h"><span>Path</span><span class="small muted">copy into the editor</span></div>
+      <div class="card-b">
+        <div class="label">Selected</div>
+        <div id="jsonSel" class="mono small muted">click a node in the tree</div>
+
+        <div class="label" style="margin-top:12px">JSONPath</div>
+        <div class="path-line"><code id="pathJsonPath" class="mono"></code>
+          <button type="button" class="icon-btn" title="Copy" onclick="copyPath('pathJsonPath', this)">⧉</button></div>
+
+        <div class="label" style="margin-top:12px">SQL · typed access</div>
+        <div class="path-line"><code id="pathSql" class="mono"></code>
+          <button type="button" class="icon-btn" title="Copy" onclick="copyPath('pathSql', this)">⧉</button></div>
+
+        <div class="label" style="margin-top:12px">SQL · JSON extraction</div>
+        <div class="path-line"><code id="pathJsonSql" class="mono"></code>
+          <button type="button" class="icon-btn" title="Copy" onclick="copyPath('pathJsonSql', this)">⧉</button></div>
+
+        <div id="mapViewSection" style="display:none;margin-top:14px">
+          <div class="label">If this file is a map document</div>
+          <div class="path-line"><code id="mapWhere" class="mono"></code>
+            <button type="button" class="icon-btn" title="Copy" onclick="copyPath('mapWhere', this)">⧉</button></div>
+          <div class="path-line" style="margin-top:4px"><code id="mapExpr" class="mono"></code>
+            <button type="button" class="icon-btn" title="Copy" onclick="copyPath('mapExpr', this)">⧉</button></div>
+        </div>
+
+        <div class="small muted" style="margin-top:12px">
+          JSONPath indexes are <strong>0-based</strong>; SQL list indexes are <strong>1-based</strong>.
+          In the editor the source view is <code>src</code>; a map document is flattened to one row
+          per top-level key (<code>rakedb_key</code>).
+        </div>
+
+        <div class="label" style="margin-top:14px">Value</div>
+        <pre id="jsonValue" class="json-view mono" style="max-height:220px"></pre>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+  var jsonDoc = null;
+  var RENDER_LIMIT = 200, NODE_CAP = 5000;
+  var renderedCount = 0, matchSet = null, selfMatchSet = null;
+
+  function fmtNum(n){ try { return Number(n).toLocaleString(); } catch (e) { return String(n); } }
+  function jsonStatus(msg, isError){
+    var el = document.getElementById('jsonStatus');
+    el.textContent = msg || '';
+    el.style.color = isError ? 'var(--red)' : '';
+  }
+  function pasteStatus(msg, isError){
+    var el = document.getElementById('pasteStatus');
+    el.textContent = msg || '';
+    el.style.color = isError ? 'var(--red)' : '';
+  }
+  function togglePaste(){
+    var box = document.getElementById('pasteBox');
+    box.style.display = box.style.display === 'none' ? '' : 'none';
+    if (box.style.display !== 'none') document.getElementById('jsonPaste').focus();
+  }
+  function useSaved(){
+    var sel = document.getElementById('jsonSaved');
+    var opt = sel.options[sel.selectedIndex];
+    var value = opt ? opt.getAttribute('data-value') : '';
+    if (!value) { jsonStatus('Choose a saved connection first.', true); return; }
+    document.getElementById('jsonSource').value = value;
+    jsonStatus('source set · press Load');
+  }
+
+  function loadTree(keepFile, initialFile){
+    var src = document.getElementById('jsonSource').value.trim();
+    if (!src) { jsonStatus('Enter a path first.', true); return; }
+    var file = keepFile ? document.getElementById('jsonFile').value : (initialFile || '');
+    jsonStatus('loading…');
+    fetch('/json/tree', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({source: src, file: file}).toString()
+    }).then(function(r){ return r.json(); }).then(function(data){
+      fillFiles(data.files || [], data.file || '');
+      if (window.RAKEDB_JSON_FILE) window.RAKEDB_JSON_FILE = '';
+      if (window.rakedbSetSource) rakedbSetSource(src);
+      if (data.error) {
+        jsonStatus(data.error, true);
+        jsonDoc = null;
+        document.getElementById('jsonDoc').innerHTML = '<div class="empty">Nothing to show - pick another file from the list or fix the source.</div>';
+        return;
+      }
+      jsonDoc = data.document;
+      var msg = data.empty ? 'The file is empty.'
+        : String(data.format || 'json').toUpperCase() + ' · ' + fmtNum(data.bytes_read) + ' bytes read'
+          + (data.truncated_read ? ' (only the preview limit was read)' : '')
+          + ' · ' + fmtNum(data.nodes) + ' nodes shown'
+          + (data.note ? ' · ' + data.note : '');
+      jsonStatus(msg);
+      document.getElementById('jsonFilter').value = '';
+      renderDoc();
+    }).catch(function(){ jsonStatus('Could not load that source.', true); });
+  }
+
+  function fillFiles(files, selected){
+    var sel = document.getElementById('jsonFile');
+    sel.innerHTML = '';
+    files.forEach(function(f){
+      var o = document.createElement('option'); o.value = f; o.textContent = f; sel.appendChild(o);
+    });
+    if (selected) sel.value = selected;
+    document.getElementById('jsonFilesRow').style.display = files.length > 1 ? '' : 'none';
+  }
+
+  function parsePaste(){
+    var raw = document.getElementById('jsonPaste').value;
+    if (!raw.trim()) { pasteStatus('Paste some JSON first.', true); return; }
+    try { jsonDoc = JSON.parse(raw); }
+    catch (e) { pasteStatus('Invalid JSON: ' + e.message, true); return; }
+    document.getElementById('jsonFilesRow').style.display = 'none';
+    jsonStatus('pasted JSON');
+    pasteStatus('');
+    document.getElementById('jsonFilter').value = '';
+    renderDoc();
+  }
+
+  function segsKey(segs){ return JSON.stringify(segs); }
+
+  function jsonPath(segs){
+    return '$' + segs.map(function(s){
+      if (typeof s === 'number') return '[' + s + ']';
+      return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? '.' + s : '."' + s.replace(/"/g, '\\"') + '"';
+    }).join('');
+  }
+  function sqlPath(segs, base){
+    base = base || 'src';
+    if (!segs.length) return base;
+    return base + segs.map(function(s){
+      if (typeof s === 'number') return '[' + (s + 1) + ']';
+      return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? '.' + s : '."' + s.replace(/"/g, '""') + '"';
+    }).join('');
+  }
+
+  function renderDoc(){
+    var box = document.getElementById('jsonDoc');
+    box.innerHTML = '';
+    renderedCount = 0;
+    matchSet = null;
+    if (jsonDoc === null || jsonDoc === undefined) {
+      box.innerHTML = '<div class="empty">Nothing to show.</div>';
+      return;
+    }
+    var filter = (document.getElementById('jsonFilter').value || '').trim().toLowerCase();
+    matchSet = null;
+    selfMatchSet = null;
+    if (filter) {
+      try {
+        var out = {}, selfOut = {};
+        collectMatches(jsonDoc, [], filter, out, selfOut);
+        matchSet = out;
+        selfMatchSet = selfOut;
+      } catch (e) { matchSet = null; selfMatchSet = null; }
+    }
+    if (filter && matchSet && !matchSet[segsKey([])]) {
+      var none = document.createElement('div');
+      none.className = 'empty';
+      none.textContent = 'No keys match “' + filter + '”.';
+      box.appendChild(none);
+      updateStats();
+      return;
+    }
+    renderNode('$', jsonDoc, [], 0, box, !filter);
+    updateStats();
+    document.getElementById('jsonSel').textContent = 'click a node in the tree';
+    ['pathJsonPath', 'pathSql', 'pathJsonSql'].forEach(function(id){ document.getElementById(id).textContent = ''; });
+    document.getElementById('mapViewSection').style.display = 'none';
+    document.getElementById('jsonValue').textContent = '';
+  }
+
+  function updateStats(){
+    var total = jsonDoc === null || jsonDoc === undefined ? 0
+      : (Array.isArray(jsonDoc) ? jsonDoc.length : (typeof jsonDoc === 'object' ? Object.keys(jsonDoc).length : 1));
+    document.getElementById('jsonStats').textContent =
+      'root: ' + (Array.isArray(jsonDoc) ? 'array' : typeof jsonDoc) + ' · ' + fmtNum(total) + ' top-level · '
+      + fmtNum(renderedCount) + ' rendered';
+  }
+
+  function collectMatches(value, segs, q, out, selfOut){
+    var key = segs.length ? String(segs[segs.length - 1]) : '$';
+    var self = key.toLowerCase().indexOf(q) !== -1;
+    var child = false;
+    if (value && typeof value === 'object') {
+      var keys = Array.isArray(value) ? value.map(function(_, i){ return i; })
+                                     : Object.keys(value).filter(function(k){ return k !== '__rakedb_truncated__'; });
+      for (var i = 0; i < keys.length; i++) {
+        if (collectMatches(value[keys[i]], segs.concat([keys[i]]), q, out, selfOut)) child = true;
+      }
+    }
+    if (self) selfOut[segsKey(segs)] = true;
+    if (self || child) { out[segsKey(segs)] = true; return true; }
+    return false;
+  }
+
+  function filterTree(q){ renderDoc(); }
+
+  function addMore(box, text, onclick){
+    var more = document.createElement('div');
+    more.className = 'json-more';
+    more.textContent = text;
+    if (onclick) more.onclick = function(ev){ ev.stopPropagation(); onclick(); };
+    box.appendChild(more);
+  }
+
+  function renderNode(key, value, segs, depth, parent, forceOpen, insideMatch){
+    renderedCount++;
+    var isObj = value !== null && typeof value === 'object';
+    if (!isObj) {
+      var row = document.createElement('div');
+      row.className = 'jt-leaf';
+      var k = document.createElement('span'); k.className = 'jt-key';
+      k.textContent = (typeof key === 'number' ? '[' + key + ']' : String(key)) + ':';
+      var v = document.createElement('span');
+      v.className = 'jt-val ' + (value === null ? 'jt-null' : 'jt-' + typeof value);
+      v.textContent = value === null ? 'NULL' : (typeof value === 'string' ? JSON.stringify(value) : String(value));
+      row.appendChild(k); row.appendChild(v);
+      row.onclick = function(ev){ ev.stopPropagation(); selectNode(segs, value, row); };
+      parent.appendChild(row);
+      return;
+    }
+    var isArr = Array.isArray(value);
+    var details = document.createElement('details');
+    details.className = 'jt-node';
+    if (forceOpen || depth < 1 || (matchSet && matchSet[segsKey(segs)])) details.open = true;
+    var summary = document.createElement('summary');
+    var kk = document.createElement('span'); kk.className = 'jt-key';
+    kk.textContent = typeof key === 'number' ? '[' + key + ']' : String(key);
+    var kind = document.createElement('span'); kind.className = 'jt-kind';
+    var size = isArr ? value.length : Object.keys(value).length;
+    kind.textContent = (isArr ? 'array' : 'object') + ' · ' + fmtNum(size) + (isArr ? ' items' : ' keys');
+    summary.appendChild(kk); summary.appendChild(kind);
+    summary.onclick = function(ev){ if (ev.target === summary || ev.target === kk || ev.target === kind) selectNode(segs, value, summary); };
+    details.appendChild(summary);
+    var box = document.createElement('div'); box.className = 'jt-children';
+    details.appendChild(box);
+    var state = {keys: null, rendered: 0, done: false};
+    function ensureKeys(){
+      if (state.keys) return state.keys;
+      var all = isArr ? value.map(function(_, i){ return i; }) : Object.keys(value);
+      if (matchSet && !insideMatch && !(selfMatchSet && selfMatchSet[segsKey(segs)])) {
+        all = all.filter(function(k2){ return matchSet[segsKey(segs.concat([k2]))]; });
+      }
+      state.keys = all;
+      return all;
+    }
+    function renderChunk(){
+      if (state.done) return;
+      var keys = ensureKeys();
+      var limit = Math.min(keys.length, state.rendered + RENDER_LIMIT);
+      for (var i = state.rendered; i < limit; i++) {
+        if (renderedCount >= NODE_CAP) { addMore(box, 'render limit reached (' + fmtNum(NODE_CAP) + ' nodes)'); state.done = true; updateStats(); return; }
+        renderNode(keys[i], value[keys[i]], segs.concat([keys[i]]), depth + 1, box, false,
+                   insideMatch || !!(selfMatchSet && selfMatchSet[segsKey(segs)]));
+      }
+      state.rendered = limit;
+      var old = null;
+      Array.prototype.forEach.call(box.children, function(ch){ if (ch.classList.contains('json-more')) old = ch; });
+      if (old) old.remove();
+      if (state.rendered < keys.length) addMore(box, fmtNum(keys.length - state.rendered) + ' more…', renderChunk);
+      else state.done = true;
+      updateStats();
+    }
+    details.addEventListener('toggle', function(){ if (details.open) renderChunk(); });
+    if (details.open) renderChunk();
+    parent.appendChild(details);
+  }
+
+  function selectNode(segs, value, el){
+    document.querySelectorAll('.json-doc .selected').forEach(function(e){ e.classList.remove('selected'); });
+    if (el) el.classList.add('selected');
+    var jp = jsonPath(segs);
+    document.getElementById('jsonSel').textContent = jp;
+    document.getElementById('pathJsonPath').textContent = jp;
+    document.getElementById('pathSql').textContent = sqlPath(segs, 'src');
+    document.getElementById('pathJsonSql').textContent = "json_extract_string(payload, '" + jp.replace(/'/g, "''") + "')";
+    var text;
+    try { text = JSON.stringify(value, null, 2); } catch (e) { text = String(value); }
+    if (text === undefined) text = String(value);
+    document.getElementById('jsonValue').textContent = text.length > 20000 ? text.slice(0, 20000) + '\n…' : text;
+    mapView(segs);
+  }
+
+  function mapView(segs){
+    var section = document.getElementById('mapViewSection');
+    section.style.display = 'none';
+    if (!jsonDoc || typeof jsonDoc !== 'object' || Array.isArray(jsonDoc) || !segs.length || typeof segs[0] !== 'string') return;
+    var keys = Object.keys(jsonDoc).filter(function(k){ return k !== '__rakedb_truncated__'; });
+    var objects = keys.filter(function(k){
+      var v = jsonDoc[k];
+      return v && typeof v === 'object' && !Array.isArray(v);
+    }).length;
+    if (keys.length < 128 || objects / keys.length < 0.8) return;
+    section.style.display = '';
+    document.getElementById('mapWhere').textContent = "rakedb_key = '" + String(segs[0]).replace(/'/g, "''") + "'";
+    document.getElementById('mapExpr').textContent = sqlPath(segs.slice(1), 'src');
+  }
+
+  function copyPath(id, btn){
+    var text = document.getElementById(id).textContent;
+    if (!text) return;
+    if (navigator.clipboard) navigator.clipboard.writeText(text);
+    if (btn) { btn.classList.add('copied'); setTimeout(function(){ btn.classList.remove('copied'); }, 900); }
+  }
+
+  function expandAll(open){
+    if (!open) {
+      document.querySelectorAll('#jsonDoc details').forEach(function(d){ d.open = false; });
+      return;
+    }
+    var maxDepth = parseInt(document.getElementById('jsonDepth').value || '2', 10);
+    var round = 0;
+    function depthOf(el){
+      var n = 0, p = el.parentElement;
+      while (p) { if (p.classList && p.classList.contains('jt-node')) n++; p = p.parentElement; }
+      return n;
+    }
+    function step(){
+      round++;
+      var changed = false;
+      document.querySelectorAll('#jsonDoc details').forEach(function(d){
+        if (renderedCount >= NODE_CAP) return;
+        if (depthOf(d) < maxDepth && !d.open) { d.open = true; changed = true; }
+      });
+      // opening a node renders its children on the next tick
+      if (changed && round < maxDepth) setTimeout(step, 40);
+    }
+    step();
+  }
+  function expandDepth(){ expandAll(true); }
+
+  (function(){
+    var src = document.getElementById('jsonSource').value.trim();
+    if (!src) return;
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(src)) {
+      // Remote: listing is free, but reading a file can pull it - let the user press Load.
+      jsonStatus('remote source ready - press Load');
+    } else if (window.RAKEDB_JSON_FILE) {
+      loadTree(false, window.RAKEDB_JSON_FILE);
+    } else {
+      loadTree(false);
+    }
+  })();
+</script>
+{% endblock %}

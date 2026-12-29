@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check rakedb tests benchmarks
+      - name: Type check
+        run: mypy rakedb
+      - name: Tests (fast)
+        run: coverage run -m pytest -m "not slow"
+      - name: Tests (slow)
+        run: pytest -m slow
+      - name: Coverage report
+        run: coverage report --fail-under=70
+      - name: Dependency audit
+        run: pip-audit --skip-editable
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps -w dist
+
+  wheel-smoke:
+    name: wheel smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build and install in a fresh venv
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip wheel . --no-deps -w dist
+          python -m venv fresh
+          if [ -f fresh/bin/python ]; then PY=fresh/bin/python; else PY=fresh/Scripts/python.exe; fi
+          "$PY" -m pip install dist/rakedb-*.whl
+          RAKEDB_HOME="$PWD/_smoke_home" "$PY" -m rakedb version
+          RAKEDB_HOME="$PWD/_smoke_home" "$PY" -m rakedb doctor

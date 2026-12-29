@@ -1,0 +1,34 @@
+<div class="card">
+  <div class="card-h">
+    <span>{{ 'Staged to Parquet' if selection.staged else 'Pulled to local cache' }}</span>
+    <span class="badge badge-green">{{ selection.local_paths|length }} files</span>
+  </div>
+  <div class="card-b">
+    <div class="messages" style="padding:0;max-width:none">
+      <div class="msg-row"><span class="msg-k">Remote path</span><span class="mono">{{ remote_path }}</span></div>
+      <div class="msg-row"><span class="msg-k">Downloaded</span><span>{{ selection.pulled }}</span></div>
+      <div class="msg-row"><span class="msg-k">Skipped unchanged</span><span>{{ selection.skipped }}</span></div>
+      {% if selection.staged %}
+      <div class="msg-row"><span class="msg-k">Staged files</span><span>{{ selection.staged }} ({{ selection.rows }} rows)</span></div>
+      <div class="msg-row"><span class="msg-k">Raw released</span><span>{{ selection.raw_bytes }} bytes</span></div>
+      {% endif %}
+      <div class="msg-row"><span class="msg-k">Query directory</span><span class="mono" style="overflow-wrap:anywhere">{{ local_dir }}</span></div>
+    </div>
+    <div class="row gap-1 wrap" style="margin-top:14px">
+      <button class="btn btn-primary" onclick="useSource()">Use as query source</button>
+      <a class="btn" href="/schema?source={{ local_dir|urlencode }}" target="_blank">Open schema</a>
+    </div>
+  </div>
+</div>
+<script>
+  (function(){
+    var v = {{ local_dir|tojson }};
+    var el = document.getElementById('source');
+    if (window.setSource) { setSource(v); } else if (el) { el.value = v; }
+  })();
+  function useSource(){
+    var v = {{ local_dir|tojson }};
+    if (window.setSource && document.getElementById('source')) { setSource(v); }
+    else { window.location.href = '/?source=' + encodeURIComponent(v); }
+  }
+</script>

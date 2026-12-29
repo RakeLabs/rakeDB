@@ -1,0 +1,11 @@
+<div class="small">
+  <span class="badge badge-green">source ready</span>
+  <div class="mono muted" style="margin-top:6px; overflow-wrap:anywhere">{{ source }}</div>
+</div>
+<script>
+  (function(){
+    var v = {{ source|tojson }};
+    if (window.setSource) { setSource(v); }
+    else { var el = document.getElementById('source'); if (el) { el.value = v; } }
+  })();
+</script>

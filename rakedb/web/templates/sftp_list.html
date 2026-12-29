@@ -1,0 +1,24 @@
+<div class="card">
+  <div class="card-h">
+    <span>Remote files · {{ files|length }}</span>
+    <span class="mono small muted truncate" style="max-width:50%" title="{{ remote_path }}">{{ remote_path }}</span>
+  </div>
+  <div class="table-wrap" style="border:none;border-radius:0;max-height:52vh">
+    <table class="sq">
+      <thead><tr><th>name</th><th>path</th><th>size</th><th>modified</th></tr></thead>
+      <tbody>
+      {% for f in files %}
+        <tr><td style="white-space:nowrap">{{ f.name }}</td><td class="mono small muted">{{ f.path }}</td>
+            <td style="white-space:nowrap">{{ f.size }}</td><td class="small muted" style="white-space:nowrap">{{ f.modified }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not files %}<div class="empty">No matching remote files.</div>{% endif %}
+  <div class="card-b row gap-1 wrap">
+    <button class="btn btn-primary" hx-post="/sftp/pull" hx-target="closest .source-result" hx-include="[data-sftp-inputs] input" hx-indicator="#srcSpin, #sftpSpin">
+      Pull these files to cache
+    </button>
+    <span class="small muted">Downloads are resumable, verified, and skip unchanged files.</span>
+  </div>
+</div>

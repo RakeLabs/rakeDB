@@ -1,0 +1,57 @@
+<div id="savedList">
+  {% if sources %}
+  <div class="table-wrap" style="border:none;border-radius:0">
+    <table class="sq saved-table">
+      <thead><tr><th class="saved-name">name</th><th class="saved-kind">kind</th><th class="saved-location">location</th><th class="saved-last">last used</th><th class="saved-actions">actions</th></tr></thead>
+      <tbody>
+      {% for s in sources %}
+        <tr>
+          <td class="saved-name">
+            <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ s.name }}">{{ s.name }}</div>
+            {% if s.description %}<div class="small muted truncate" title="{{ s.description }}">{{ s.description }}</div>{% endif %}
+          </td>
+          <td class="saved-kind"><span class="badge {{ 'badge-blue' if s.kind=='sftp' else ('badge-green' if s.kind=='local' else 'badge-amber') }}">{{ s.kind }}</span></td>
+          <td class="saved-location" title="{{ s.location }}"><code class="mono muted">{{ s.location }}</code></td>
+          <td class="saved-last small muted">
+            <div>{{ s.last_used|localtime }}</div>
+            <div id="test-{{ s.id }}" class="small" style="margin-top:4px">
+              <span id="testSpin-{{ s.id }}" class="htmx-indicator muted">testing…</span>
+            </div>
+          </td>
+          <td class="saved-actions">
+            <div class="row gap-1">
+              <form method="post" action="/sources/use" style="margin:0">
+                <input type="hidden" name="id" value="{{ s.id }}">
+                <input type="hidden" name="redirect" value="1">
+                <button class="btn btn-sm btn-primary" title="Open this connection in the SQL editor">Use</button>
+              </form>
+              <form method="post" action="/sources/use" style="margin:0">
+                <input type="hidden" name="id" value="{{ s.id }}">
+                <input type="hidden" name="redirect" value="1">
+                <input type="hidden" name="redirect_to" value="/explore">
+                <button class="btn btn-sm" title="Browse files in this connection">Explore</button>
+              </form>
+              <a class="btn btn-sm" href="/sources?edit={{ s.id }}">Edit</a>
+              <button class="btn btn-sm" hx-post="/sources/test" hx-vals='{"saved": 1, "id": {{ s.id }}}'
+                      hx-target="#test-{{ s.id }}" hx-indicator="#testSpin-{{ s.id }}">Test</button>
+              <button class="btn btn-sm btn-ghost" hx-post="/sources/delete" hx-target="#savedList" hx-swap="outerHTML"
+                      hx-vals='{"id": {{ s.id }}}' hx-confirm="Delete saved source {{ s.name }}?">Delete</button>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="min-height:170px;border:none;border-radius:0">
+    <div class="empty-title">No saved connections yet</div>
+    <div class="empty-sub">Create a connection below to reuse it from the editor, Schema, JSON and Explorer.</div>
+  </div>
+  {% endif %}
+</div>
+{% if oob %}
+<select id="savedSelect" name="id" class="field" hx-swap-oob="true" style="min-width:340px;max-width:60%">
+  {% include "saved_options.html" %}
+</select>
+{% endif %}

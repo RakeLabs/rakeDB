@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use rakeDB in your work, please cite it using these metadata."
+type: software
+title: rakeDB
+abstract: "General-purpose SQL workbench and Parquet converter for large nested JSON/JSONL, CSV/TSV and Parquet datasets, powered by DuckDB."
+authors:
+  - name: "rakeDB Contributors"
+version: 1.0.0
+date-released: 2026-12-16
+license: Apache-2.0
+keywords:
+  - duckdb
+  - sql
+  - json
+  - jsonl
+  - csv
+  - parquet
+  - sftp
+  - analytics
+  - cli

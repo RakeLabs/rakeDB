@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% set active='functions' %}
+{% block heading %}Functions &amp; session{% endblock %}
+{% block headingsub %}local functions · DuckDB {{ duckdb_version }} · {{ functions|length }} built-ins · {{ settings|length }} settings{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page">
+
+  <!-- local (user-defined) functions: same store the editor sends with every query -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-h">
+      <span>Local functions</span>
+      <span class="row gap-1">
+        <span class="badge badge-slate" id="localFnCount">0</span>
+        <span class="badge badge-blue">saved in this browser</span>
+      </span>
+    </div>
+    <div class="card-b">
+      <form id="localFnForm" onsubmit="saveLocalFunction(event)">
+        <div class="form-grid">
+          <label class="fld"><span class="label">Name</span>
+            <input id="lfnName" class="field mono" placeholder="parseTime" autocomplete="off" oninput="previewLocalFn()"></label>
+          <label class="fld"><span class="label">Parameters</span>
+            <input id="lfnArgs" class="field mono" placeholder="t  ·  or x, y" autocomplete="off" oninput="previewLocalFn()"></label>
+          <label class="fld" style="grid-column:span 2"><span class="label">Body · SQL expression</span>
+            <input id="lfnBody" class="field mono" placeholder="t + INTERVAL 3 HOUR" autocomplete="off" oninput="previewLocalFn()"></label>
+        </div>
+        <div class="row gap-1 wrap" style="margin-top:12px">
+          <button class="btn btn-primary" type="submit" id="lfnSaveBtn">Save function</button>
+          <button class="btn" type="button" id="lfnCancelBtn" style="display:none" onclick="cancelLocalFunctionEdit()">Cancel</button>
+          <span id="lfnHint" class="small muted">Define it once here; it is available in every query as a <code>TEMP MACRO</code>.</span>
+        </div>
+        <div class="sql-echo mono" id="lfnPreview" style="margin-top:10px"></div>
+        <div id="lfnError" class="small" style="display:none;margin-top:10px;padding:8px 10px;border-radius:6px;background:var(--red-weak);color:var(--red);white-space:pre-wrap"></div>
+      </form>
+
+      <div class="table-wrap" style="margin-top:12px">
+        <table class="sq">
+          <thead><tr><th style="width:280px">function</th><th>body</th><th style="width:150px">actions</th></tr></thead>
+          <tbody id="localFnBody"></tbody>
+        </table>
+      </div>
+      <div id="localFnEmpty" class="empty" style="display:none">
+        No local functions yet. Try <code>parseTime(t)</code> = <code>t + INTERVAL 3 HOUR</code>.
+      </div>
+      <div class="small muted" style="margin-top:10px">
+        Stored in this browser (never in the catalog) and sent with each query; the editor's
+        <strong>Functions</strong> menu shows the same list.
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-h">
+      <span>DuckDB functions &amp; macros</span>
+      <span class="badge badge-slate">{{ functions|length }}</span>
+    </div>
+    <div class="card-b">
+      <div class="row wrap gap-1" style="margin-bottom:10px">
+        <input id="fnSearch" class="field" placeholder="Search functions…" style="max-width:340px" oninput="filterFunctions()">
+        <select id="fnType" class="field" style="width:170px" onchange="filterFunctions()">
+          <option value="">All types</option>
+          {% for t in functions|map(attribute='type')|unique|sort %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+        </select>
+        <span class="small muted ml-auto">Click a function name to copy it.</span>
+      </div>
+      <div class="table-wrap" style="max-height:52vh">
+        <table class="sq" id="fnTable">
+          <thead><tr><th style="width:210px">name</th><th style="width:90px">type</th><th>signature</th><th>description</th></tr></thead>
+          <tbody>
+          {% for f in functions %}
+            <tr data-name="{{ f.name|lower }}" data-type="{{ f.type }}">
+              <td class="mono" style="white-space:nowrap"><a href="#" onclick="copyFn(this);return false;">{{ f.name }}</a></td>
+              <td><span class="badge {{ 'badge-blue' if 'macro' in f.type else 'badge-slate' }}">{{ f.type }}</span></td>
+              <td class="type-cell">{{ f.signatures|join(' · ') }}</td>
+              <td class="small muted">{{ f.description or '' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div id="fnEmpty" class="empty" style="display:none">No matching functions.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span>Session settings</span><span class="badge badge-slate">{{ settings|length }}</span></div>
+    <div class="card-b">
+      <input id="setSearch" class="field" placeholder="Search settings…" style="max-width:340px;margin-bottom:10px" oninput="filterSettings()">
+      <div class="table-wrap" style="max-height:40vh">
+        <table class="sq" id="setTable">
+          <thead><tr><th style="width:260px">name</th><th style="width:180px">value</th><th>description</th></tr></thead>
+          <tbody>
+          {% for s in settings %}
+            <tr data-name="{{ s.name|lower }}">
+              <td class="mono" style="white-space:nowrap">{{ s.name }}</td>
+              <td class="mono small">{{ s.value }}</td>
+              <td class="small muted">{{ s.description or '' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  function sqToast(text){
+    var t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
+    document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 1400);
+  }
+
+  /* local functions · identical schema to the editor: {name, args, body} */
+  var localFns = [], editingName = null;
+  function loadLocalFns(){
+    try { localFns = JSON.parse(localStorage.getItem('rakedb_functions') || '[]'); } catch (e) { localFns = []; }
+    if (!Array.isArray(localFns)) localFns = [];
+    localFns = localFns.filter(function(f){ return f && typeof f.name === 'string' && f.name; });
+  }
+  function persistLocalFns(){
+    try { localStorage.setItem('rakedb_functions', JSON.stringify(localFns)); } catch (e) {}
+    renderLocalFns();
+  }
+  function renderLocalFns(){
+    var body = document.getElementById('localFnBody');
+    body.innerHTML = '';
+    localFns.forEach(function(f, i){
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="mono" style="white-space:nowrap"><a href="#" class="fn-name"></a></td>' +
+                     '<td class="mono small muted"></td><td><div class="row gap-1"></div></td>';
+      var link = tr.querySelector('.fn-name');
+      link.textContent = f.name + '(' + (f.args || '') + ')';
+      link.title = 'Copy call';
+      link.onclick = function(ev){ ev.preventDefault(); copyText(f.name + '('); };
+      tr.children[1].textContent = f.body;
+      var edit = document.createElement('button');
+      edit.className = 'btn btn-sm'; edit.textContent = 'Edit';
+      edit.onclick = function(){ editLocalFunction(i); };
+      var del = document.createElement('button');
+      del.className = 'btn btn-sm'; del.textContent = 'Delete';
+      del.onclick = function(){
+        if (!confirm('Delete function ' + f.name + '?')) return;
+        localFns.splice(i, 1); persistLocalFns(); sqToast('Deleted ' + f.name);
+      };
+      tr.children[2].firstChild.append(edit, del);
+      body.appendChild(tr);
+    });
+    document.getElementById('localFnCount').textContent = localFns.length;
+    document.getElementById('localFnEmpty').style.display = localFns.length ? 'none' : '';
+  }
+  function editLocalFunction(i){
+    var f = localFns[i];
+    showFnError('');
+    editingName = f.name;
+    document.getElementById('lfnName').value = f.name;
+    document.getElementById('lfnArgs').value = f.args || '';
+    document.getElementById('lfnBody').value = f.body || '';
+    document.getElementById('lfnSaveBtn').textContent = 'Update function';
+    document.getElementById('lfnCancelBtn').style.display = '';
+    document.getElementById('lfnHint').textContent = 'Editing ' + f.name + ' — update it or cancel.';
+    previewLocalFn();
+    document.getElementById('lfnName').focus();
+  }
+  function cancelLocalFunctionEdit(){
+    editingName = null;
+    resetLocalFnForm();
+  }
+  function resetLocalFnForm(){
+    showFnError('');
+    document.getElementById('lfnName').value = '';
+    document.getElementById('lfnArgs').value = '';
+    document.getElementById('lfnBody').value = '';
+    document.getElementById('lfnSaveBtn').textContent = 'Save function';
+    document.getElementById('lfnCancelBtn').style.display = 'none';
+    document.getElementById('lfnHint').innerHTML = 'Define it once here; it is available in every query as a <code>TEMP MACRO</code>.';
+    previewLocalFn();
+  }
+  function normalizeArgs(raw){
+    var parts = String(raw || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+    for (var i = 0; i < parts.length; i++) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(parts[i])) return null;
+    }
+    return parts.join(', ');
+  }
+  function previewLocalFn(){
+    var name = document.getElementById('lfnName').value.trim() || 'name';
+    var args = normalizeArgs(document.getElementById('lfnArgs').value);
+    var body = document.getElementById('lfnBody').value.trim() || 'expression';
+    document.getElementById('lfnPreview').textContent =
+      'CREATE OR REPLACE TEMP MACRO ' + name + '(' + (args === null ? document.getElementById('lfnArgs').value : args) + ') AS ' + body;
+  }
+  function showFnError(msg){
+    var box = document.getElementById('lfnError');
+    box.style.display = msg ? '' : 'none';
+    box.textContent = msg || '';
+  }
+  function commitLocalFn(name, args, body){
+    localFns = localFns.filter(function(f){
+      return f.name !== editingName && f.name.toLowerCase() !== name.toLowerCase();
+    });
+    localFns.push({name: name, args: args, body: body});
+    editingName = null;
+    persistLocalFns();
+    resetLocalFnForm();
+    sqToast('Saved ' + name);
+  }
+  function saveLocalFunction(ev){
+    ev.preventDefault();
+    var name = document.getElementById('lfnName').value.trim();
+    var args = normalizeArgs(document.getElementById('lfnArgs').value);
+    var body = document.getElementById('lfnBody').value.trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { sqToast('Invalid function name'); return; }
+    if (args === null) { sqToast('Parameters must be names like t or x, y'); return; }
+    if (!body) { sqToast('Function body is required'); return; }
+    showFnError('');
+    var btn = document.getElementById('lfnSaveBtn');
+    btn.disabled = true;
+    fetch('/functions/validate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'name=' + encodeURIComponent(name) + '&args=' + encodeURIComponent(args) +
+            '&body=' + encodeURIComponent(body)
+    }).then(function(r){ return r.json(); }).then(function(res){
+      btn.disabled = false;
+      if (res.ok) commitLocalFn(name, args, body);
+      else showFnError(res.error || 'This function is not valid.');
+    }).catch(function(){
+      btn.disabled = false;
+      showFnError('Could not validate the function: is the rakeDB server running?');
+    });
+  }
+
+  function copyText(text){
+    if (navigator.clipboard) navigator.clipboard.writeText(text);
+    sqToast(text + ' copied');
+  }
+  function filterFunctions(){
+    var q = (document.getElementById('fnSearch').value || '').toLowerCase();
+    var t = document.getElementById('fnType').value;
+    var shown = 0;
+    document.querySelectorAll('#fnTable tbody tr').forEach(function(tr){
+      var ok = (!q || tr.dataset.name.indexOf(q) !== -1) && (!t || tr.dataset.type === t);
+      tr.style.display = ok ? '' : 'none'; if (ok) shown++;
+    });
+    document.getElementById('fnEmpty').style.display = shown ? 'none' : '';
+  }
+  function filterSettings(){
+    var q = (document.getElementById('setSearch').value || '').toLowerCase();
+    document.querySelectorAll('#setTable tbody tr').forEach(function(tr){
+      tr.style.display = (!q || tr.dataset.name.indexOf(q) !== -1) ? '' : 'none';
+    });
+  }
+  function copyFn(a){
+    copyText(a.textContent.trim());
+  }
+
+  loadLocalFns();
+  renderLocalFns();
+  previewLocalFn();
+  /* another tab (or the editor) changed the list */
+  window.addEventListener('storage', function(ev){
+    if (ev.key === 'rakedb_functions') { loadLocalFns(); renderLocalFns(); }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,45 @@
+<div id="storageCard" class="card" style="margin-bottom:16px">
+  <div class="card-h">
+    <span>Cache &amp; temporary files</span>
+    <span class="badge badge-slate">{{ fmt_bytes(storage_total) }}</span>
+  </div>
+  <div class="card-b">
+    {% if storage_error %}
+    <div class="small" style="margin-bottom:12px;padding:8px 10px;border-radius:6px;background:var(--red-weak);color:var(--red)">{{ storage_error }}</div>
+    {% endif %}
+    {% if storage_message %}
+    <div class="small" style="margin-bottom:12px;padding:8px 10px;border-radius:6px;background:var(--green-weak);color:var(--green)">{{ storage_message }}</div>
+    {% endif %}
+    <div class="table-wrap">
+      <table class="sq">
+        <thead><tr><th>area</th><th style="width:110px">size</th><th style="width:80px">files</th><th>location</th><th style="width:90px"></th></tr></thead>
+        <tbody>
+        {% for area in storage %}
+          <tr>
+            <td>
+              <strong>{{ area.label }}</strong>
+              <div class="small muted">{{ area.description }}</div>
+            </td>
+            <td class="num">{{ fmt_bytes(area.bytes) }}</td>
+            <td class="num">{{ area.files }}</td>
+            <td class="mono small">{% for p in area.paths %}<div>{{ p }}</div>{% endfor %}</td>
+            <td>
+              {% if area.bytes %}
+              <button type="button" class="btn btn-sm" hx-post="/storage/clear" hx-vals='{"kind": "{{ area.key }}"}'
+                      hx-target="#storageCard" hx-swap="outerHTML"
+                      hx-confirm="Remove {{ fmt_bytes(area.bytes) }} of {{ area.label|lower }}?">Clear</button>
+              {% else %}<span class="small muted">empty</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="row gap-1 wrap" style="margin-top:12px">
+      <button type="button" class="btn btn-sm btn-danger" hx-post="/storage/clear" hx-vals='{"kind": "all"}'
+              hx-target="#storageCard" hx-swap="outerHTML"
+              hx-confirm="Remove all cache, staging and temp files ({{ fmt_bytes(storage_total) }})?">Clear all</button>
+      <span class="small muted">Saved connections, catalog, audit log and exported Parquet are never removed. Files in use by a running query are kept. Cache, staging and temp locations are configured in <a href="/settings#settings-storage">Settings</a>.</span>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,2 @@
+{% for s in sources %}<option value="{{ s.id }}">{{ s.name }} · {{ s.kind }} · {{ s.location }}</option>{% endfor %}
+{% if not sources %}<option value="">No saved connections yet</option>{% endif %}

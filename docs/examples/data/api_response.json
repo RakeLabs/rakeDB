@@ -1,0 +1,13 @@
+{
+  "meta": {"page": 1, "per_page": 2, "total": 3},
+  "links": {"next": "?page=2", "prev": null},
+  "data": [
+    {"id": 101, "type": "invoice", "customer": {"id": "C-1001", "name": "Maya Chen"},
+     "line_items": [{"description": "Consulting", "hours": 6.5, "rate": 150.0},
+                    {"description": "Support", "hours": 2, "rate": 90.0}],
+     "totals": {"subtotal": 1155.0, "tax": 92.4, "due": 1247.4}, "paid": false},
+    {"id": 102, "type": "credit_note", "customer": {"id": "C-1002", "name": "Diego Alvarez"},
+     "line_items": [{"description": "Refund", "hours": 0, "rate": 0}],
+     "totals": {"subtotal": -50.0, "tax": -4.0, "due": -54.0}, "paid": true}
+  ]
+}

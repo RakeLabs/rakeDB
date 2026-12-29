@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% set active='docs' %}
+{% block heading %}Documentation{% endblock %}
+{% block headingsub %}guides, SQL reference and developer docs{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page docs-layout">
+  {% if not found %}
+  <div class="card" style="grid-column:1/-1">
+    <div class="empty-state" style="min-height:220px">
+      <div class="empty-title">Documentation is not available in this installation</div>
+      <div class="empty-sub">
+        The docs directory was not found. Point <code>RAKEDB_DOCS_DIR</code> at a
+        rakeDB <code>docs/</code> folder and reload this page.
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <details class="docs-nav" open>
+    <summary class="docs-nav-summary">Browse documentation</summary>
+    <div class="docs-search-wrap">
+      <input id="docsSearch" class="field" type="search" placeholder="Search documentation..."
+             autocomplete="off" aria-label="Search documentation">
+      <div id="docsSearchResults" class="docs-search-results" hidden></div>
+    </div>
+    <nav class="docs-nav-tree" aria-label="Documentation">
+      {% for section in nav %}
+      {% set section_active = crumbs|length > 1 and crumbs[1].title == section.title %}
+      <details class="docs-group" {% if section_active %}open{% endif %}>
+        <summary class="docs-group-title">{{ section.title }}</summary>
+        {% for page in section.pages %}
+        <a href="/docs/{{ page.path }}" class="docs-link {{ 'active' if page.path == current }}">{{ page.title }}</a>
+        {% endfor %}
+      </details>
+      {% endfor %}
+    </nav>
+  </details>
+  <article class="card docs-article">
+    <nav class="docs-crumbs" aria-label="Breadcrumb">
+      {% for c in crumbs %}
+        {% if c.path is not none %}
+          <a href="{{ '/docs' if c.path == '' else '/docs/' + c.path }}">{{ c.title }}</a>
+        {% else %}
+          <span>{{ c.title }}</span>
+        {% endif %}
+        {% if not loop.last %}<span class="docs-crumb-sep" aria-hidden="true">/</span>{% endif %}
+      {% endfor %}
+    </nav>
+    <div class="docs-article-body">{{ content|safe }}</div>
+    <div class="docs-pager">
+      {% if prev %}
+      <a class="docs-pager-link prev" href="/docs/{{ prev.path }}">
+        <span class="docs-pager-label">&larr; Previous</span>
+        <strong>{{ prev.title }}</strong>
+      </a>
+      {% else %}<span></span>{% endif %}
+      {% if next %}
+      <a class="docs-pager-link next" href="/docs/{{ next.path }}">
+        <span class="docs-pager-label">Next &rarr;</span>
+        <strong>{{ next.title }}</strong>
+      </a>
+      {% endif %}
+    </div>
+    <div class="card-foot small muted docs-foot">
+      <a href="/docs">Documentation home</a> · rakeDB documentation
+    </div>
+  </article>
+  {% endif %}
+</div>
+<script>
+(function(){
+  var input = document.getElementById('docsSearch');
+  var box = document.getElementById('docsSearchResults');
+  if (!input || !box) return;
+  var timer = null;
+  function hide(){ box.hidden = true; box.innerHTML = ''; }
+  function hit(row){
+    var a = document.createElement('a');
+    a.className = 'docs-search-hit';
+    a.href = '/docs/' + row.path.split('/').map(encodeURIComponent).join('/');
+    var t = document.createElement('div'); t.className = 'docs-search-title'; t.textContent = row.title;
+    var s = document.createElement('div'); s.className = 'docs-search-snippet';
+    s.textContent = row.section + ' · ' + row.snippet;
+    a.appendChild(t); a.appendChild(s);
+    return a;
+  }
+  input.addEventListener('input', function(){
+    clearTimeout(timer);
+    var q = input.value.trim();
+    if (q.length < 2) { hide(); return; }
+    timer = setTimeout(function(){
+      fetch('/docs-search.json?q=' + encodeURIComponent(q)).then(function(r){ return r.json(); }).then(function(rows){
+        box.innerHTML = '';
+        if (!rows.length) {
+          box.innerHTML = '<div class="muted small" style="padding:8px 10px">No matches.</div>';
+        } else {
+          rows.forEach(function(row){ box.appendChild(hit(row)); });
+        }
+        box.hidden = false;
+      }).catch(hide);
+    }, 150);
+  });
+  document.addEventListener('click', function(ev){
+    if (!ev.target.closest('.docs-search-wrap')) hide();
+  });
+  document.querySelectorAll('.docs-article-body pre').forEach(function(pre){
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'code-copy'; btn.textContent = 'Copy';
+    btn.addEventListener('click', function(){
+      var code = pre.querySelector('code');
+      var text = code ? code.innerText : pre.innerText;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function(){
+          btn.textContent = 'Copied';
+          setTimeout(function(){ btn.textContent = 'Copy'; }, 1200);
+        });
+      }
+    });
+    pre.appendChild(btn);
+  });
+})();
+</script>
+{% endblock %}

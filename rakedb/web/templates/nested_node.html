@@ -1,0 +1,12 @@
+<details class="node" open>
+  <summary title="{{ n.path }}">
+    <span class="node-name"{% if n.name != '[]' %} data-sql="{{ n.sql_expr }}"{% endif %} title="{% if n.name != '[]' %}Click to insert SQL · {% endif %}{{ n.path }}">{{ n.name }}</span>
+    <span class="node-kind {% if n.kind=='object' %}k-object{% elif n.kind=='array' %}k-array{% endif %}">{{ n.kind }}{% if n.kind=='array' %}[]{% endif %}</span>
+    {% if n.scalar_type %}<span class="node-type">{{ n.scalar_type }}</span>{% endif %}
+  </summary>
+  {% if n.children %}
+  <div class="children">
+    {% for child in n.children %}{% set n = child %}{% include "nested_node.html" %}{% endfor %}
+  </div>
+  {% endif %}
+</details>

@@ -1,0 +1,110 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rakedb"
+version = "1.0.0"
+description = "General-purpose SQL workbench and Parquet converter for large nested JSON/JSONL, CSV/TSV and Parquet datasets, powered by DuckDB."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "rakeDB Contributors" }]
+keywords = ["duckdb", "sql", "json", "jsonl", "csv", "parquet", "sftp", "analytics", "dataframe"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Topic :: Database",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "duckdb>=2.0.0,<3.0.0",
+    "typer>=0.12.0",
+    "rich>=13.7.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "jinja2>=3.1.0",
+    "paramiko>=3.4.0",
+    "structlog>=24.1.0",
+    "pyyaml>=6.0.1",
+    "openpyxl>=3.1.0",
+    "httpx>=0.27.0",
+    "tzdata>=2024.1",
+    "python-multipart>=0.0.9",
+    "markdown-it-py>=3.0.0",
+    "pygments>=2.17.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+    "coverage>=7.0.0",
+    "pip-audit>=2.7.0",
+    "httpx2>=2.0.0",
+]
+# Optional credential backend; never store secrets in plaintext config files.
+keyring = ["keyring>=25.0.0"]
+
+[project.scripts]
+rakedb = "rakedb.cli.app:app"
+rakedb-web = "rakedb.web.app:run"
+
+[tool.setuptools.packages.find]
+include = ["rakedb*"]
+
+[tool.setuptools.package-data]
+rakedb = ["web/templates/*.html", "web/static/*", "web/static/vendor/*", "web/static/img/*", "py.typed"]
+
+[tool.setuptools.data-files]
+"share/rakedb/docs" = ["docs/*.md", "docs/*.sql"]
+"share/rakedb/docs/getting-started" = ["docs/getting-started/*.md"]
+"share/rakedb/docs/user-guide" = ["docs/user-guide/*.md"]
+"share/rakedb/docs/sql-guide" = ["docs/sql-guide/*.md"]
+"share/rakedb/docs/developer-guide" = ["docs/developer-guide/*.md"]
+"share/rakedb/docs/reference" = ["docs/reference/*.md"]
+"share/rakedb/docs/examples/basic" = ["docs/examples/basic/*.sql"]
+"share/rakedb/docs/examples/intermediate" = ["docs/examples/intermediate/*.sql"]
+"share/rakedb/docs/examples/advanced" = ["docs/examples/advanced/*.sql"]
+"share/rakedb/docs/examples/real-world" = ["docs/examples/real-world/*.sql"]
+"share/rakedb/docs/examples/data" = ["docs/examples/data/*"]
+"share/rakedb/docs/examples/case-studies" = ["docs/examples/case-studies/*.md"]
+"share/rakedb/docs/images/diagrams" = ["docs/images/diagrams/*"]
+"share/rakedb/docs/images/screenshots" = ["docs/images/screenshots/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: marks tests as slow (large-volume); deselect with '-m \"not slow\"'",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["rakedb"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]

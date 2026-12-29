@@ -1,0 +1,113 @@
+{
+  "order_id": "ORD-2026-000871",
+  "order_number": 871,
+  "placed_at": "2026-12-14T09:42:18Z",
+  "status": "PARTIALLY_SHIPPED",
+  "channel": "web",
+  "currency": "USD",
+  "customer": {
+    "id": "CUS-4471",
+    "email": "maya.chen@example.com",
+    "name": {"first": "Maya", "last": "Chen"},
+    "loyalty": {"tier": "gold", "points": 12840, "since": "2021-06-01"},
+    "addresses": [
+      {"type": "billing", "line1": "12 Harbor Rd", "line2": null, "city": "Portland", "region": "OR", "postal": "97201", "country": "US", "geo": {"lat": 45.5152, "lon": -122.6784}},
+      {"type": "shipping", "line1": "88 Market St", "line2": "Apt 5B", "city": "Seattle", "region": "WA", "postal": "98101", "country": "US", "geo": {"lat": 47.6062, "lon": -122.3321}}
+    ],
+    "phones": [{"type": "mobile", "number": "+1-503-555-0101"}],
+    "preferences": {"marketing_opt_in": false, "language": "en-US"}
+  },
+  "items": [
+    {
+      "line_id": 1,
+      "sku": "KB-100",
+      "product": {
+        "id": "P-1",
+        "name": "Mechanical Keyboard",
+        "category": "electronics",
+        "brand": "KeyWorks",
+        "attributes": {
+          "layout": "TKL",
+          "switch": {"type": "tactile", "actuation_g": 55},
+          "backlight": {"type": "RGB", "zones": 3}
+        }
+      },
+      "variant": {"color": "black", "size": null},
+      "quantity": 1,
+      "unit_price": 89.0,
+      "discount": 5.0
+    },
+    {
+      "line_id": 2,
+      "sku": "DM-200",
+      "product": {
+        "id": "P-2",
+        "name": "Desk Mat",
+        "category": "accessories",
+        "brand": "KeyWorks",
+        "attributes": {
+          "material": "felt",
+          "dimensions_cm": {"width": 80, "depth": 30}
+        }
+      },
+      "variant": {"color": "grey", "size": "XL"},
+      "quantity": 2,
+      "unit_price": 24.5,
+      "discount": 0
+    },
+    {
+      "line_id": 3,
+      "sku": "CB-300",
+      "product": {
+        "id": "P-3",
+        "name": "USB-C Cable",
+        "category": "accessories",
+        "brand": "CableWorks",
+        "attributes": {"length_m": 2.0, "specs": ["USB 3.2", "100W"]}
+      },
+      "variant": {"color": "white", "size": null},
+      "quantity": 1,
+      "unit_price": 9.5,
+      "discount": 0
+    }
+  ],
+  "payments": {
+    "provider": {
+      "name": "Stripe-like",
+      "environment": "production",
+      "metadata": {"merchant_id": "mch_9001", "risk": {"score": 0.18, "flags": []}}
+    },
+    "transactions": [
+      {"txn_id": "TXN-1", "type": "authorization", "amount": 118.0, "currency": "USD", "status": "captured", "processed_at": "2026-12-14T09:42:25Z", "card": {"brand": "VISA", "last4": "4242", "exp_month": 11, "exp_year": 2028}},
+      {"txn_id": "TXN-2", "type": "refund", "amount": -5.0, "currency": "USD", "status": "settled", "processed_at": "2026-12-15T16:03:10Z", "card": null}
+    ]
+  },
+  "shipments": [
+    {
+      "shipment_id": "SHP-1",
+      "carrier": "UPS",
+      "service": "Ground",
+      "tracking_number": "1Z999AA10123456784",
+      "status": "DELIVERED",
+      "origin": {"city": "Portland", "region": "OR", "facility": {"code": "PDX-1", "geo": {"lat": 45.52, "lon": -122.67}}},
+      "events": [
+        {"at": "2026-12-14T18:00:00Z", "status": "PICKED_UP", "location": {"city": "Portland", "region": "OR"}},
+        {"at": "2026-12-15T03:00:00Z", "status": "IN_TRANSIT", "location": {"city": "Tacoma", "region": "WA"}},
+        {"at": "2026-12-16T14:20:00Z", "status": "DELIVERED", "location": {"city": "Seattle", "region": "WA"}}
+      ]
+    },
+    {
+      "shipment_id": "SHP-2",
+      "carrier": "FedEx",
+      "service": null,
+      "tracking_number": null,
+      "status": "PENDING",
+      "origin": null,
+      "events": []
+    }
+  ],
+  "totals": {"subtotal": 147.5, "discount": 5.0, "shipping": 12.0, "tax": 11.4, "grand_total": 165.9},
+  "notes": null,
+  "tags": ["fraud-review-cleared", "priority"],
+  "metadata": {"schema_version": 2, "source_system": "order-api", "flags": {"gift": false, "fragile": true}}
+}

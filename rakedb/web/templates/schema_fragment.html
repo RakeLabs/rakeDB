@@ -1,0 +1,43 @@
+<div class="small">
+  {# Column names for editor autocomplete (read by editor.html; never shown). #}
+  <div id="schemaColumns" hidden data-columns='{{ (schema.columns|map(attribute="name")|list|tojson) if schema.columns else "[]" }}'></div>
+  {% if not schema.source %}
+  <div class="empty">Enter a data source to discover its schema.</div>
+  {% elif compact %}
+    <div class="row spread" style="margin-bottom:6px">
+      <span class="badge badge-green">discovered</span>
+      <span class="muted" style="font-size:10.5px">~{{ schema.row_count_estimate }} rows · {{ schema.columns|length }} columns</span>
+    </div>
+    {% if remote_note %}<div class="muted" style="font-size:10.5px; margin-bottom:6px">{{ remote_note }}</div>{% endif %}
+    {% if schema.nested_fields %}
+      {% for n in schema.nested_fields %}{% include "nested_node.html" %}{% endfor %}
+    {% else %}
+      <div class="empty">No nested objects/arrays detected.</div>
+    {% endif %}
+  {% else %}
+    <div class="row spread" style="margin-bottom:10px">
+      <div class="path-line" style="min-width:0">
+        <span class="badge badge-green">discovered</span>
+        <span class="path" title="{{ schema.source }}">{{ schema.source }}</span>
+      </div>
+      <span class="badge badge-slate">~{{ schema.row_count_estimate }} rows</span>
+    </div>
+    <div class="label" style="margin-bottom:6px">Columns · {{ schema.columns|length }}</div>
+    <div class="table-wrap" style="max-height:240px; margin-bottom:14px">
+      <table class="sq">
+        <thead><tr><th>field</th><th>type</th></tr></thead>
+        <tbody>
+        {% for c in schema.columns %}
+          <tr><td class="mono" style="white-space:nowrap">{{ c.name }}</td><td class="type-cell">{{ c.type }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="label" style="margin-bottom:4px">Nested structure</div>
+    {% if schema.nested_fields %}
+      {% for n in schema.nested_fields %}{% include "nested_node.html" %}{% endfor %}
+    {% else %}
+      <div class="empty">No nested objects/arrays detected.</div>
+    {% endif %}
+  {% endif %}
+</div>

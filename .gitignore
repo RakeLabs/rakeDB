@@ -1,0 +1,33 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.parquet.tmp
+*.part
+*.tmp
+*.prof
+prof.out
+.coverage
+.coverage.*
+htmlcov/
+_smoke_home/
+wheels/
+# local rakedb state
+.rakedb/
+_pqtest/
+_bench/
+# secrets - never commit
+*.key
+*.pem
+id_rsa
+id_ed25519
+.env
+.env.*
+!.env.example

@@ -1,0 +1,24 @@
+<div class="card">
+  <div class="card-h">
+    <span>URL files · {{ files|length }}</span>
+    <span class="mono small muted truncate" style="max-width:55%" title="{{ url }}">{{ url }}</span>
+  </div>
+  <div class="table-wrap" style="border:none;border-radius:0;max-height:48vh">
+    <table class="sq">
+      <thead><tr><th>name</th><th>url</th><th>size</th><th>modified</th></tr></thead>
+      <tbody>
+      {% for f in files %}
+        <tr><td style="white-space:nowrap">{{ f.name }}</td><td class="mono small muted">{{ f.path }}</td>
+            <td style="white-space:nowrap">{{ f.size }}</td><td class="small muted" style="white-space:nowrap">{{ f.modified }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not files %}<div class="empty">No matching files.</div>{% endif %}
+  <div class="card-b row gap-1 wrap">
+    <button class="btn btn-primary" hx-post="/http/pull" hx-target="closest .source-result" hx-include="[data-http-inputs] input" hx-indicator="#srcSpin">
+      Pull these files to cache
+    </button>
+    <span class="small muted">Streaming download · retries · skip unchanged.</span>
+  </div>
+</div>

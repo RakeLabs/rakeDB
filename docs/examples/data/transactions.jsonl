@@ -1,0 +1,4 @@
+{"txn_id": "T-0001", "account": "ACC-77", "amount": 250.0, "currency": "USD", "direction": "credit", "posted_at": "2026-12-01", "merchant": {"name": "Acme Cloud", "category": "saas"}, "metadata": {"channel": "online", "risk_score": 0.12}}
+{"txn_id": "T-0002", "account": "ACC-77", "amount": -89.99, "currency": "USD", "direction": "debit", "posted_at": "2026-12-01", "merchant": {"name": "Corner Market", "category": "groceries"}, "metadata": {"channel": "pos", "risk_score": 0.03}}
+{"txn_id": "T-0003", "account": "ACC-78", "amount": -1200.0, "currency": "USD", "direction": "debit", "posted_at": "2026-12-02", "merchant": null, "metadata": {"channel": "atm", "risk_score": 0.71}}
+{"txn_id": "T-0004", "account": "ACC-78", "amount": 1200.0, "currency": "EUR", "direction": "credit", "posted_at": "2026-12-03", "merchant": {"name": "Acme Cloud", "category": "saas"}, "metadata": {"channel": "online", "risk_score": 0.22, "review": {"flagged": true, "reason": "fx-mismatch"}}}

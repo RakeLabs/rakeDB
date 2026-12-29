@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% set active='history' %}
+{% block heading %}Query history{% endblock %}
+{% block headingsub %}query log · audited{% endblock %}
+{% block mainclass %}main{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h2 class="page-title">Recent queries</h2>
+      <p class="page-sub">Remove individual queries or clear older history. Only query history is removed; saved connections and other audit events are kept.</p>
+    </div>
+  </div>
+  {% if notice %}<div class="notice" role="status">{{ notice }}</div>{% endif %}
+  <div class="card">
+    <div class="card-h">
+      <span>Query history</span>
+      <span class="badge badge-slate">{{ records|length }}</span>
+    </div>
+    <div class="history-toolbar">
+      <form method="post" action="/history/clear" class="row gap-1 wrap" style="margin:0"
+            onsubmit="return confirm('Remove query history before ' + this.before.value + '? This cannot be undone.')">
+        <label class="small muted" for="historyBefore">Clear before</label>
+        <input id="historyBefore" type="date" name="before" class="field" style="height:28px;width:150px" required>
+        <button class="btn btn-sm" type="submit">Clear older</button>
+        <span class="small muted">Older than the picked date (local time).</span>
+      </form>
+      <span class="grow"></span>
+      {% if records %}
+      <form method="post" action="/history/clear-all" style="margin:0"
+            onsubmit="return confirm('Clear all query history? Other audit events are kept.')">
+        <button class="btn btn-sm btn-danger" type="submit">Clear all history</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if records %}
+    <div class="table-wrap history-table">
+      <table class="sq">
+        <thead><tr><th>time</th><th>user</th><th>status</th><th>rows</th><th>duration</th><th>source</th><th>SQL</th><th class="history-actions">actions</th></tr></thead>
+        <tbody>
+        {% for r in records %}
+        <tr>
+          <td class="muted" style="white-space:nowrap" title="{{ r.timestamp_iso or '' }}">{{ r.timestamp_unix|localtime }}</td>
+          <td>{{ r.user }}</td>
+          <td><span class="badge {{ 'badge-green' if r.status=='ok' else ('badge-slate' if r.status=='cancelled' else 'badge-amber') }}">{{ r.status }}</span></td>
+          <td>{{ r.row_count if r.row_count is not none else '' }}</td>
+          <td>{{ "%.0f"|format((r.duration_seconds or 0)*1000) }} ms</td>
+          <td class="mono muted small" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ r.source or '' }}">{{ r.source or '' }}</td>
+          <td class="hist-sql mono small">{{ r.sql }}</td>
+          <td class="history-actions">
+            <form method="post" action="/history/delete" style="margin:0"
+                  onsubmit="return confirm('Delete this history entry? This cannot be undone.')">
+              <input type="hidden" name="event_id" value="{{ r.event_id }}">
+              <button class="btn btn-sm btn-ghost" type="submit" title="Delete this history entry">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-foot small muted">Showing the most recent {{ records|length }} {{ 'entry' if records|length == 1 else 'entries' }}. Query text is recorded as executed.</div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-title">No queries recorded yet</div>
+      <div class="empty-sub">Run a query from the <a href="/">SQL editor</a> and it will appear here.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

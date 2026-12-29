@@ -1,0 +1,1176 @@
+{% extends "base.html" %}
+{% set active = 'editor' %}
+{% block heading %}SQL Editor{% endblock %}
+{% block headingsub %}read-only · streaming · multi-file{% endblock %}
+{% block content %}
+<div class="db-client">
+  <!-- source bar -->
+  <div class="db-toolbar">
+    <span class="label" style="flex:0 0 auto">Source</span>
+    <input id="source" name="source" type="text" value="{{ source }}" class="field mono grow"
+           placeholder="local path · folder · glob · sftp:// · https://"
+           onchange="sourceChanged()"
+           hx-get="/scan-partial" hx-trigger="change, keyup changed delay:500ms" hx-target="#sourceScan" hx-include="#source">
+    <div class="source-tabs">
+      <button type="button" class="stab active" onclick="sourceTab('local', this)">Local</button>
+      <button type="button" class="stab" onclick="sourceTab('sftp', this)">SFTP</button>
+      <button type="button" class="stab" onclick="sourceTab('http', this)">HTTP / URL</button>
+      <button type="button" class="stab" onclick="sourceTab('saved', this)">Saved{% if saved_sources %} ({{ saved_sources|length }}){% endif %}</button>
+    </div>
+    <button type="button" class="btn btn-sm narrow-only" id="sourceOptionsBtn" onclick="toggleSourceOptions(this)" aria-expanded="false" aria-controls="sourcePanel">Options</button>
+    <button type="button" class="btn btn-sm" hx-get="/schema-partial?compact=1" hx-target="#schemaPanel" hx-include="#source">Refresh</button>
+    <button type="button" class="btn btn-sm" onclick="clearSource()" title="Clear the selected source">Clear</button>
+    <a class="btn btn-sm" href="/explore" title="Browse the files behind this source" onclick="this.href='/explore?source='+encodeURIComponent(document.getElementById('source').value);">Explorer</a>
+    <a class="btn btn-sm" href="/schema" title="Inspect columns and nested fields" onclick="this.href='/schema?source='+encodeURIComponent(document.getElementById('source').value);">Schema</a>
+    <a class="btn btn-sm" href="/json" title="Browse the JSON structure" onclick="this.href='/json?source='+encodeURIComponent(document.getElementById('source').value);">JSON</a>
+  </div>
+  <div id="sourceScan" class="db-source-hint"
+       hx-get="/scan-partial" hx-trigger="load, source-changed from:body" hx-target="#sourceScan" hx-include="#source"></div>
+
+  <div class="source-panel" id="sourcePanel">
+    <div class="source-tab" data-tab="local">
+      <div class="row wrap gap-1" data-local-inputs>
+        <input name="path" class="field mono grow" placeholder="file, folder or glob" style="min-width:260px"
+               onchange="syncLocalPath(this.value)">
+        <input name="date" class="field mono" placeholder="date YYYY-MM-DD" style="width:128px">
+        <input name="pattern" class="field mono" placeholder="filename pattern, e.g. *.json*" style="width:170px">
+        <input name="name" class="field" placeholder="save as…" style="width:120px">
+      </div>
+      <div class="row wrap gap-1" style="margin-top:8px">
+        <button type="button" class="btn btn-sm btn-primary" onclick="useLocalSource()">Use</button>
+        <button type="button" class="btn btn-sm" hx-post="/sources/save" hx-target="#sourcePullResult"
+                hx-include="[data-local-inputs] input" hx-vals='{"kind":"local"}' hx-indicator="#srcSpin">Save connection</button>
+        <span class="small muted">Use adds the date/pattern to the Source above; the query then reads only matching files.</span>
+      </div>
+    </div>
+
+    <div class="source-tab" data-tab="sftp" style="display:none">
+      <div class="row wrap gap-1" data-sftp-inputs>
+        <input name="host" class="field mono" placeholder="host" style="width:160px">
+        <input name="port" class="field mono" value="22" style="width:62px" title="port">
+        <input name="username" class="field mono" placeholder="user" style="width:100px">
+        <input name="remote_path" class="field mono grow" placeholder="/dumps/2026-12-05" style="min-width:180px">
+        <input name="key_path" class="field mono" placeholder="ssh key path" style="width:160px">
+        <input name="password" type="password" class="field" placeholder="password (not saved)" style="width:150px">
+        <input name="date" class="field mono" placeholder="date YYYY-MM-DD" style="width:128px">
+        <input name="pattern" class="field mono" value="*.json*" style="width:92px">
+        <input name="name" class="field" placeholder="save as…" style="width:120px">
+      </div>
+      <div class="row wrap gap-1" style="margin-top:8px">
+        <button type="button" class="btn btn-sm" hx-post="/sftp/browse" hx-target="#sourcePullResult" hx-include="[data-sftp-inputs] input" hx-indicator="#srcSpin">Browse</button>
+        <button type="button" class="btn btn-sm btn-primary" hx-post="/sftp/use" hx-target="#sourcePullResult" hx-include="[data-sftp-inputs] input" hx-indicator="#srcSpin">Use (no download)</button>
+        <button type="button" class="btn btn-sm" hx-post="/sftp/pull" hx-target="#sourcePullResult" hx-include="[data-sftp-inputs] input" hx-indicator="#srcSpin">Pull to cache</button>
+        <button type="button" class="btn btn-sm" hx-post="/sources/save" hx-target="#sourcePullResult" hx-vals='{"kind":"sftp"}' hx-include="[data-sftp-inputs] input">Save connection</button>
+        <a class="btn btn-sm" href="/sftp">Ad-hoc browser ↗</a>
+      </div>
+    </div>
+
+    <div class="source-tab" data-tab="http" style="display:none">
+      <div class="row wrap gap-1" data-http-inputs>
+        <input name="url" class="field mono grow" placeholder="https://host/dumps/2026-12-05/ or direct file URL" style="min-width:280px">
+        <input name="date" class="field mono" placeholder="date YYYY-MM-DD" style="width:128px">
+        <input name="pattern" class="field mono" value="*.json*" style="width:92px">
+        <input name="name" class="field" placeholder="save as…" style="width:120px">
+      </div>
+      <div class="row wrap gap-1" style="margin-top:8px">
+        <button type="button" class="btn btn-sm" hx-post="/http/browse" hx-target="#sourcePullResult" hx-include="[data-http-inputs] input" hx-indicator="#srcSpin">Browse</button>
+        <button type="button" class="btn btn-sm btn-primary" hx-post="/http/use" hx-target="#sourcePullResult" hx-include="[data-http-inputs] input" hx-indicator="#srcSpin">Use (no download)</button>
+        <button type="button" class="btn btn-sm" hx-post="/http/pull" hx-target="#sourcePullResult" hx-include="[data-http-inputs] input" hx-indicator="#srcSpin">Pull to cache</button>
+        <button type="button" class="btn btn-sm" hx-post="/sources/save" hx-target="#sourcePullResult" hx-vals='{"kind":"http"}' hx-include="[data-http-inputs] input">Save connection</button>
+      </div>
+    </div>
+
+    <div class="source-tab" data-tab="saved" style="display:none">
+      <div class="row wrap gap-1">
+        <select id="savedSelect" name="id" class="field" style="min-width:340px;max-width:60%">
+          {% set sources = saved_sources %}{% include "saved_options.html" %}
+        </select>
+        <button type="button" class="btn btn-sm" hx-post="/sources/use" hx-target="#sourcePullResult" hx-include="#savedSelect" hx-indicator="#srcSpin">Use</button>
+        <a class="btn btn-sm" href="/sources">Manage connections</a>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:6px">
+      <span id="srcSpin" class="htmx-indicator muted small">working…</span>
+      <div id="sourcePullResult" class="source-result grow"></div>
+    </div>
+  </div>
+
+  <div class="db-panes">
+    <!-- schema navigator -->
+    <aside class="schema-pane" id="schemaPane">
+      <div class="pane-h">
+        <span>Schema</span>
+        <span class="row gap-1" style="min-width:0">
+          <span id="schemaSourceChip" class="badge badge-slate truncate" style="max-width:150px" title="{{ source }}">{{ source or 'no source' }}</span>
+          <button type="button" class="icon-btn" onclick="toggleSchema()" title="Hide schema">‹</button>
+        </span>
+      </div>
+      <div class="schema-search"><input id="schemaSearch" class="field" placeholder="Filter fields…" oninput="filterSchema(this.value)"></div>
+      <div class="pane-body" id="schemaPanel"
+           hx-get="/schema-partial?compact=1" hx-trigger="load, source-changed from:body" hx-target="#schemaPanel" hx-include="#source">
+        <div class="empty">Loading…</div>
+      </div>
+    </aside>
+
+    <!-- editor + results -->
+    <section class="query-pane">
+      <div class="query-tabs">
+        <button type="button" class="tab-add" id="schemaOpen" onclick="toggleSchema()" title="Show schema" style="display:none">›</button>
+        <div class="qtabs" id="qtabs"></div>
+        <button type="button" class="tab-add" title="New query tab" onclick="addTab()">+</button>
+      </div>
+
+      <div id="editorWrap" class="editor-wrap">
+        <form id="qform" hx-post="/query" hx-target="#results" hx-indicator="#spinner" hx-include="#source">
+          <div class="editor-box">
+            <div class="editor-shell"><textarea id="sql" name="sql">{{ default_sql }}</textarea></div>
+          </div>
+
+          <div class="action-bar">
+            <button type="submit" id="runBtn" class="btn btn-primary btn-sm">Run</button>
+            <button type="button" id="stopBtn" class="btn btn-sm btn-danger" style="display:none" onclick="stopQuery()">Stop</button>
+            <span id="spinner" class="htmx-indicator muted small">running…</span>
+            <span id="elapsed" class="mono small" style="display:none; color:var(--text-2)"></span>
+            <span id="progressText" class="mono small" style="display:none; color:var(--amber)"></span>
+            <span class="muted small">Ctrl+Enter</span>
+            <span class="sep"></span>
+            <label class="small muted row" style="gap:5px" title="Remote sources: stream is bounded and fast for scans; stage keeps full SQL semantics for aggregates, joins and sorts">
+              remote
+              <select name="mode" class="field" style="width:auto; height:26px; padding:0 6px; font-size:11.5px">
+                <option value="auto">Auto</option>
+                <option value="stream">Stream</option>
+                <option value="stage">Stage</option>
+                <option value="direct">Direct</option>
+              </select>
+            </label>
+            <button type="button" id="explainBtn" class="btn btn-sm" onclick="cm.save()" hx-post="/explain" hx-target="#results" hx-include="#qform, #source">Explain</button>
+            <button type="button" class="btn btn-sm" onclick="formatSql()" title="Format SQL (Ctrl+Shift+F)">Format</button>
+            <button type="button" class="btn btn-sm" onclick="openPalette()" title="Command palette (Ctrl+K)">⌘K</button>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm" onclick="openSavedMenu(false)">Saved</button>
+              <div id="savedMenu" class="dropdown-menu" style="display:none;width:540px;max-width:92vw">
+                <div class="dropdown-h row spread">Saved queries · stored on this machine
+                  <a href="#" class="small" style="text-transform:none" onclick="toggleSavedForm();return false">Save current…</a></div>
+                <div class="row gap-1" style="padding:8px 10px;border-bottom:1px solid var(--border)">
+                  <input id="savedSearch" class="field grow" placeholder="Search name, SQL or tags…" oninput="loadSavedQueries()">
+                  <select id="savedFolder" class="field" style="width:150px" onchange="loadSavedQueries()"><option value="">All folders</option></select>
+                </div>
+                <div id="savedList" class="history-list"><div class="muted small" style="padding:10px">Loading…</div></div>
+                <div id="savedForm" style="display:none;padding:8px 10px;border-top:1px solid var(--border)">
+                  <div class="row gap-1 wrap">
+                    <input id="savedName" class="field" placeholder="name" style="width:150px" onkeydown="if(event.key==='Enter'){event.preventDefault();saveCurrentQuery();}">
+                    <input id="savedFolderInput" class="field" placeholder="folder" style="width:110px">
+                    <input id="savedTags" class="field" placeholder="tags · a, b" style="width:120px" onkeydown="if(event.key==='Enter'){event.preventDefault();saveCurrentQuery();}">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="saveCurrentQuery()">Save</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm" onclick="toggleMenu('snippetsMenu');renderSnippets()">Snippets</button>
+              <div id="snippetsMenu" class="dropdown-menu" style="display:none;width:480px;max-width:92vw">
+                <div class="dropdown-h">Insert at the cursor</div>
+                <div id="snippetsList" class="history-list"></div>
+                <div class="row gap-1" style="padding:8px;border-top:1px solid var(--border)">
+                  <input id="snipName" class="field" placeholder="name" style="width:110px">
+                  <input id="snipBody" class="field mono grow" placeholder="SQL fragment">
+                  <button type="button" class="btn btn-sm" onclick="addSnippet()">Add</button>
+                </div>
+              </div>
+            </div>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm" onclick="toggleMenu('historyMenu')">History</button>
+              <div id="historyMenu" class="dropdown-menu" style="display:none;width:440px">
+                <div class="dropdown-h row spread">Recent queries <a href="/history" class="small" style="text-transform:none">Manage</a></div>
+                <div id="historyList" class="history-list"><div class="muted small" style="padding:10px">Loading…</div></div>
+              </div>
+            </div>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm" onclick="toggleMenu('variablesMenu')">Variables (<span id="varCount">0</span>)</button>
+              <div id="variablesMenu" class="dropdown-menu" style="display:none;width:460px">
+                <div class="dropdown-h">Query variables · use <code>getvariable('name')</code></div>
+                <div id="variablesList" class="var-list"></div>
+                <div class="row gap-1" style="padding:8px; border-top:1px solid var(--border)">
+                  <input id="varName" class="field" placeholder="name" style="width:120px" onkeydown="if(event.key==='Enter'){event.preventDefault();addVariable();}">
+                  <input id="varValue" class="field" placeholder="value" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addVariable();}">
+                  <button type="button" class="btn btn-sm" onclick="addVariable()">Add</button>
+                </div>
+              </div>
+            </div>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm" onclick="toggleMenu('functionsMenu')">Functions (<span id="fnCount">0</span>)</button>
+              <div id="functionsMenu" class="dropdown-menu" style="display:none;width:560px">
+                <div class="dropdown-h row spread">Local functions · saved in this browser <a href="/functions" class="small" style="text-transform:none">Manage ↗</a></div>
+                <div id="functionsList" class="var-list"></div>
+                <div class="row gap-1" style="padding:8px; border-top:1px solid var(--border); flex-wrap:wrap">
+                  <input id="fnName" class="field mono" placeholder="name" style="width:110px" onkeydown="if(event.key==='Enter'){event.preventDefault();addFunction();}">
+                  <input id="fnArgs" class="field mono" placeholder="args · x, y" style="width:110px" onkeydown="if(event.key==='Enter'){event.preventDefault();addFunction();}">
+                  <input id="fnBody" class="field mono" placeholder="body · x + y" style="flex:1; min-width:150px" onkeydown="if(event.key==='Enter'){event.preventDefault();addFunction();}">
+                  <button type="button" class="btn btn-sm" onclick="addFunction()">Add</button>
+                </div>
+              </div>
+            </div>
+            <span class="ml-auto row gap-1">
+              <label class="small muted row" style="gap:4px" title="Run the query once per file; rows are tagged _rakedb_file">
+                <input type="checkbox" name="per_file" value="true"> per-file
+              </label>
+              <label class="small muted">rows <input name="page_size" type="number" value="{{ page_size }}" min="1" max="1000" class="field" style="width:66px;height:26px;padding:0 6px"></label>
+              <span class="sep"></span>
+              <span class="small muted">Export</span>
+              <button type="button" class="btn btn-sm" onclick="doExport('csv')">CSV</button>
+              <button type="button" class="btn btn-sm" onclick="doExport('json')">JSON</button>
+              <button type="button" class="btn btn-sm" onclick="doExport('parquet')">Parquet</button>
+              <button type="button" class="btn btn-sm" onclick="doExport('excel')">Excel</button>
+            </span>
+          </div>
+          <input name="page" type="hidden" value="1">
+          <input name="variables" id="variablesInput" type="hidden" value="{}">
+          <input name="functions" id="functionsInput" type="hidden" value="[]">
+        </form>
+      </div>
+
+      <div class="splitter" id="splitter" title="Drag to resize"></div>
+
+      <div id="results" class="results-pane">
+        <div class="empty-state">
+          <div class="empty-icon">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="20"/></svg>
+          </div>
+          <div class="empty-title">Run a query to see results</div>
+          <div class="empty-sub">Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to execute · read-only by default</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="statusbar" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid var(--border);background:var(--surface);font-size:11px">
+    <span class="row gap-1" style="color:var(--text-2)"><span class="status-dot"></span> DuckDB · read-only · in-memory</span>
+    <span class="muted">table <code>src</code> · <a href="/history">history</a> · <a href="/api/docs">API</a> · <a href="#" onclick="openShortcuts();return false">shortcuts</a></span>
+  </div>
+</div>
+
+<!-- command palette -->
+<div id="cmdPalette" class="modal" style="display:none" onclick="if(event.target===this)closePalette()">
+  <div class="modal-box palette-box">
+    <input id="paletteInput" class="palette-input" placeholder="Type a command…" autocomplete="off"
+           oninput="renderPalette()" onkeydown="paletteKey(event)">
+    <div id="paletteList" class="palette-list"></div>
+    <div class="palette-foot small muted"><kbd>↑</kbd> <kbd>↓</kbd> navigate · <kbd>Enter</kbd> run · <kbd>Esc</kbd> close</div>
+  </div>
+</div>
+
+<!-- keyboard cheatsheet -->
+<div id="shortcutsModal" class="modal" style="display:none" onclick="if(event.target===this)closeShortcuts()">
+  <div class="modal-box" style="width:min(560px,94vw)">
+    <div class="modal-h"><span>Keyboard shortcuts</span><button type="button" class="icon-btn" onclick="closeShortcuts()">×</button></div>
+    <div class="shortcuts-body">
+      {% for keys, what in [
+        ('Ctrl+Enter', 'Run the query (runs only the selection when text is selected)'),
+        ('Shift+Ctrl+Enter', 'Explain the query'),
+        ('Ctrl+.', 'Stop the running query'),
+        ('Ctrl+K', 'Command palette'),
+        ('Ctrl+Shift+F', 'Format SQL'),
+        ('Ctrl+Space', 'Autocomplete'),
+        ('Ctrl+T', 'New query tab'),
+        ('Ctrl+W', 'Close query tab'),
+        ('?', 'This cheatsheet (when not typing in the editor)'),
+        ('Esc', 'Close menus and dialogs'),
+      ] %}
+      <div class="shortcut-row"><kbd>{{ keys }}</kbd><span>{{ what }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<script>
+  /* single source of truth: set the source and refresh scan + schema everywhere */
+  function toggleSourceOptions(btn){
+    var panel = document.getElementById('sourcePanel');
+    if (!panel) return;
+    var open = panel.classList.toggle('open');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function setSource(value){
+    var el = document.getElementById('source');
+    if (!el) return;
+    el.value = value;
+    if (window.rakedbSetSource) rakedbSetSource(value);
+    sourceChanged();
+  }
+  function clearSource(){ setSource(''); }
+  function syncLocalPath(value){
+    // Keep the Source bar in step with the Local tab's path field.
+    if (document.getElementById('source')) setSource(value);
+  }
+  function useLocalSource(){
+    var box = document.querySelector('[data-local-inputs]');
+    if (!box) return;
+    var path = (box.querySelector('[name=path]').value || '').trim();
+    if (!path) { toast('Enter a local path first'); return; }
+    var date = (box.querySelector('[name=date]').value || '').trim();
+    var pattern = (box.querySelector('[name=pattern]').value || '').trim();
+    var params = [];
+    if (date) params.push('date=' + encodeURIComponent(date));
+    if (pattern) params.push('pattern=' + encodeURIComponent(pattern));
+    setSource(path + (params.length ? (path.indexOf('?') === -1 ? '?' : '&') + params.join('&') : ''));
+    toast('Source updated');
+  }
+  function syncSourceChip(value){
+    var chip = document.getElementById('schemaSourceChip');
+    if (!chip) return;
+    var v = value || '';
+    var parts = v.split(/[\\/]/).filter(Boolean);
+    chip.textContent = parts.length ? parts[parts.length - 1] : 'no source';
+    chip.title = v;
+    if (v.indexOf('?') !== -1) chip.textContent = chip.textContent.replace(/\?.*$/, '') + ' ?';
+  }
+  function sourceChanged(){
+    var el = document.getElementById('source');
+    var value = (el && el.value) || '';
+    syncSourceChip(value);
+    try { localStorage.setItem('rakedb_last_source', value); } catch (e) {}
+    if (window.rakedbSetSource) rakedbSetSource(value);
+    document.body.dispatchEvent(new CustomEvent('source-changed'));
+  }
+  window.addEventListener('load', function(){
+    var el = document.getElementById('source');
+    if (!el) return;
+    if (el.value) {
+      syncSourceChip(el.value);
+      try { localStorage.setItem('rakedb_last_source', el.value); } catch (e) {}
+      if (window.rakedbSetSource) rakedbSetSource(el.value);
+      return;
+    }
+    var last = '';
+    try { last = localStorage.getItem('rakedb_last_source') || ''; } catch (e) {}
+    if (last) { el.value = last; sourceChanged(); }
+  });
+  /* the Local tab mirrors the current local source (path + listing options) */
+  window.addEventListener('load', function(){
+    var el = document.getElementById('source');
+    var box = document.querySelector('[data-local-inputs]');
+    if (!el || !box || !el.value || el.value.indexOf('://') !== -1) return;
+    var q = el.value.indexOf('?');
+    box.querySelector('[name=path]').value = q === -1 ? el.value : el.value.slice(0, q);
+    if (q !== -1) {
+      el.value.slice(q + 1).split('&').forEach(function(pair){
+        var kv = pair.split('=');
+        var field = box.querySelector('[name="' + decodeURIComponent(kv[0]) + '"]');
+        if (field && kv.length > 1) field.value = decodeURIComponent(kv[1].replace(/\+/g, ' '));
+      });
+    }
+  });
+
+  /* source type tabs */
+  function sourceTab(name, btn){
+    document.querySelectorAll('.source-tabs .stab').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    document.querySelectorAll('.source-tab').forEach(function(p){ p.style.display = p.getAttribute('data-tab') === name ? '' : 'none'; });
+  }
+
+  /* tabs · restored from this browser so navigating away never loses a query */
+  var serverDefaultSql = {{ default_sql|tojson }};
+  var tabs = [{sql: serverDefaultSql, title: 'Query 1'}];
+  var activeTab = 0;
+  (function restoreTabs(){
+    try {
+      var saved = JSON.parse(localStorage.getItem('rakedb_tabs_v1') || 'null');
+      if (Array.isArray(saved) && saved.length && saved.every(function(t){ return t && typeof t.sql === 'string'; })) {
+        tabs = saved.map(function(t, i){ return {sql: t.sql, title: t.title || ('Query ' + (i + 1)), runId: t.runId || null, runAt: t.runAt || 0}; });
+        var idx = parseInt(localStorage.getItem('rakedb_active_tab') || '0', 10);
+        activeTab = (idx >= 0 && idx < tabs.length) ? idx : 0;
+        // A single untouched blank tab should adopt the starter query when the
+        // user arrives with a source selected (e.g. Sources -> Use / Explore -> Query).
+        if (serverDefaultSql && tabs.length === 1 && !tabs[0].sql.trim()) tabs[0].sql = serverDefaultSql;
+      }
+    } catch (e) {}
+  })();
+  var persistTimer = null;
+  function persistTabs(){
+    saveTab();
+    try {
+      localStorage.setItem('rakedb_tabs_v1', JSON.stringify(tabs));
+      localStorage.setItem('rakedb_active_tab', String(activeTab));
+    } catch (e) {}
+  }
+  function persistTabsSoon(){ clearTimeout(persistTimer); persistTimer = setTimeout(persistTabs, 400); }
+  window.addEventListener('beforeunload', persistTabs);
+  function renderTabs(){
+    var box = document.getElementById('qtabs'); box.innerHTML = '';
+    tabs.forEach(function(t, i){
+      var el = document.createElement('div');
+      el.className = 'qtab' + (i === activeTab ? ' active' : '');
+      el.innerHTML = '<span class="qtab-t"></span>' + (tabs.length > 1 ? '<span class="qtab-x" title="Close">×</span>' : '');
+      el.querySelector('.qtab-t').textContent = t.title;
+      el.onclick = function(){ switchTab(i); };
+      var x = el.querySelector('.qtab-x');
+      if (x) x.onclick = function(ev){ ev.stopPropagation(); closeTab(i); };
+      box.appendChild(el);
+    });
+  }
+  function saveTab(){ if (cm) tabs[activeTab].sql = cm.getValue(); }
+  function switchTab(i){ saveTab(); activeTab = i; cm.setValue(tabs[i].sql); cm.focus(); renderTabs(); persistTabs(); restoreTabResult(); }
+  function addTab(){ saveTab(); tabs.push({sql:'SELECT *\nFROM src\nLIMIT 100', title:'Query ' + (tabs.length + 1)}); activeTab = tabs.length - 1; cm.setValue(tabs[activeTab].sql); cm.focus(); renderTabs(); persistTabs(); }
+  function closeTab(i){ if (tabs.length === 1) return; saveTab(); tabs.splice(i,1); if (activeTab >= tabs.length) activeTab = tabs.length - 1; cm.setValue(tabs[activeTab].sql); renderTabs(); persistTabs(); }
+
+  /* editor + autocomplete + shortcuts */
+  var hintWords = ['SELECT','FROM','WHERE','GROUP BY','ORDER BY','HAVING','LIMIT','OFFSET','JOIN','LEFT JOIN','RIGHT JOIN','FULL JOIN','INNER JOIN','CROSS JOIN','ON','AS','WITH','UNION','UNION ALL','DISTINCT','CASE','WHEN','THEN','ELSE','END','AND','OR','NOT','NULL','IS NULL','IS NOT NULL','IN','BETWEEN','LIKE','OVER','PARTITION BY','UNNEST','EXISTS','COUNT','SUM','AVG','MIN','MAX','CAST','TRY_CAST','COALESCE','LIST_TRANSFORM','JSON_EXTRACT','JSON_EXTRACT_STRING','READ_JSON_AUTO','READ_PARQUET','STRUCT_PACK'];
+  var hintSeen = {};
+  hintWords.forEach(function(w){ hintSeen[w.toUpperCase()] = 1; });
+  function registerHint(name){
+    if (!name) return;
+    var up = String(name).toUpperCase();
+    if (!hintSeen[up]) { hintSeen[up] = 1; hintWords.push(name); }
+  }
+  {{ function_names|tojson }}.forEach(registerHint);
+
+  /* Column-aware completion: after `alias.` suggest the columns of the table
+     the alias points at (the editor binds `src`). Column names come from the
+     schema fragment, so they always match the current source. */
+  function sourceColumns(){
+    var el = document.getElementById('schemaColumns');
+    if (!el) return [];
+    try {
+      var cols = JSON.parse(el.getAttribute('data-columns') || '[]');
+      return Array.isArray(cols) ? cols : [];
+    } catch (e) { return []; }
+  }
+  var ALIAS_STOP = /^(where|group|order|limit|offset|having|join|left|right|inner|full|cross|on|using|union|except|intersect|qualify|window|as|select|from|and|or)$/i;
+  function tableAliases(text){
+    var aliases = {}, m;
+    var re = /\b(?:from|join)\s+([A-Za-z_][\w$]*|"[^"]+")(?:\s+(?:as\s+)?([A-Za-z_]\w*))?/gi;
+    while ((m = re.exec(text))) {
+      var table = m[1].replace(/"/g, '').toLowerCase();
+      var alias = m[2];
+      if (alias && !ALIAS_STOP.test(alias)) aliases[alias.toLowerCase()] = table;
+    }
+    return aliases;
+  }
+  function quoteSqlIdent(name){
+    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : '"' + String(name).replace(/"/g, '""') + '"';
+  }
+  function aliasHint(cm, before, cur){
+    var m = /([A-Za-z_]\w*)\.(\w*)$/.exec(before);
+    if (!m) return null;
+    var alias = m[1], prefix = m[2].toLowerCase();
+    // The alias is usually declared *after* the cursor (SELECT g. ... FROM src g),
+    // so scan the whole statement, not just the text before the cursor.
+    var aliases = tableAliases(cm.getValue());
+    var table = alias.toLowerCase() === 'src' ? 'src' : aliases[alias.toLowerCase()];
+    if (table !== 'src') return null;
+    var cols = sourceColumns();
+    if (!cols.length) return null;
+    var list = [];
+    if (!prefix) list.push(alias + '.*');
+    cols.forEach(function(c){
+      if (prefix && String(c).toLowerCase().indexOf(prefix) !== 0) return;
+      list.push(alias + '.' + quoteSqlIdent(c));
+    });
+    if (!list.length) return null;
+    return {list: list.slice(0, 60),
+            from: CodeMirror.Pos(cur.line, cur.ch - prefix.length - 1 - alias.length),
+            to: CodeMirror.Pos(cur.line, cur.ch)};
+  }
+  function sqHint(cm){
+    var cur = cm.getCursor(), token = cm.getTokenAt(cur);
+    var end = cur.ch;
+    var before = cm.getRange({line: Math.max(0, cur.line - 6), ch: 0}, cur);
+    var aliased = aliasHint(cm, before, cur);
+    if (aliased) return aliased;
+    var word = token.string.slice(0, end - token.start).replace(/^\W+/, '');
+    if (!word) return;
+    var lower = word.toLowerCase(), seen = {}, list = [];
+    hintWords.forEach(function(w){
+      var up = w.toUpperCase();
+      if (w.toLowerCase().indexOf(lower) === 0 && !seen[up]) { seen[up] = 1; list.push(w); }
+    });
+    list = list.slice(0, 40);
+    if (!list.length) return;
+    return {list: list, from: CodeMirror.Pos(cur.line, end - word.length), to: CodeMirror.Pos(cur.line, end)};
+  }
+  var cm = CodeMirror.fromTextArea(document.getElementById('sql'), {
+    mode: 'text/x-sql', lineNumbers: true, indentWithTabs: false, smartIndent: true,
+    extraKeys: {
+      'Ctrl-Enter': function(){ runFromEditor(); },
+      'Shift-Ctrl-Enter': function(){ document.getElementById('explainBtn').click(); },
+      'Shift-Ctrl-F': function(){ formatSql(); },
+      'Ctrl-Space': function(cm){ cm.showHint({hint: sqHint, completeSingle: false}); },
+      'Ctrl-T': function(){ addTab(); },
+      'Ctrl-W': function(){ closeTab(activeTab); }
+    }
+  });
+  cm.setValue(tabs[activeTab].sql);
+  cm.on('change', function(){ saveTab(); persistTabsSoon(); });
+  /* Typing `alias.` opens column completion for that table. */
+  cm.on('inputRead', function(editor, change){
+    if (change.origin !== '+input' || !change.text || change.text[0] !== '.') return;
+    var cur = editor.getCursor();
+    var before = editor.getRange({line: Math.max(0, cur.line - 6), ch: 0}, cur);
+    if (aliasHint(editor, before, cur)) editor.showHint({hint: sqHint, completeSingle: false});
+  });
+  document.getElementById('qform').addEventListener('htmx:configRequest', function(){ cm.save(); saveTab(); persistTabs(); });
+  renderTabs();
+
+  /* query timing + cancellation */
+  var activeRunId = null, timerStart = 0, timerHandle = null, progressHandle = null, stopRequested = false;
+  function newRunId(){
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'run-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+  }
+  function fmtElapsed(ms){ return (ms / 1000).toFixed(1) + ' s'; }
+  function fmtNum(n){ try { return Number(n).toLocaleString(); } catch (e) { return String(n); } }
+  function startProgress(){
+    stopProgress();
+    var el = document.getElementById('progressText');
+    if (!el) return;
+    el.style.display = ''; el.textContent = 'starting…';
+    progressHandle = setInterval(function(){
+      if (!activeRunId) return;
+      fetch('/query/progress?run_id=' + encodeURIComponent(activeRunId), {headers: {'Accept': 'application/json'}})
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(p){
+          if (!p || !p.active) return;
+          var text = p.phase || 'running';
+          if (p.total) text += ' · ' + fmtNum(p.done) + '/' + fmtNum(p.total) + ' files';
+          text += ' · ' + (p.elapsed || 0).toFixed(1) + ' s';
+          el.textContent = text;
+        }).catch(function(){});
+    }, 1000);
+  }
+  function stopProgress(){
+    if (progressHandle) { clearInterval(progressHandle); progressHandle = null; }
+    var el = document.getElementById('progressText');
+    if (el) { el.style.display = 'none'; el.textContent = ''; }
+  }
+  function setStopState(stopping){
+    var btn = document.getElementById('stopBtn');
+    if (btn) {
+      btn.disabled = !!stopping;
+      btn.textContent = stopping ? 'Stopping.' : 'Stop';
+      btn.setAttribute('aria-busy', stopping ? 'true' : 'false');
+    }
+    var el = document.getElementById('progressText');
+    if (stopping && el) { el.style.display = ''; el.textContent = 'cancelling.'; }
+  }
+  function startTimer(){
+    timerStart = Date.now();
+    stopRequested = false;
+    var el = document.getElementById('elapsed');
+    el.style.display = ''; el.textContent = '0.0 s';
+    setStopState(false);
+    document.getElementById('stopBtn').style.display = '';
+    if (timerHandle) clearInterval(timerHandle);
+    timerHandle = setInterval(function(){ el.textContent = fmtElapsed(Date.now() - timerStart); }, 100);
+    startProgress();
+  }
+  function stopTimer(){
+    if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
+    if (timerStart) document.getElementById('elapsed').textContent = fmtElapsed(Date.now() - timerStart);
+    stopRequested = false;
+    setStopState(false);
+    document.getElementById('stopBtn').style.display = 'none';
+    stopProgress();
+  }
+  function isQueryPath(p){ return p === '/query'; }
+  /* Ctrl+Enter runs just the selected SQL; the flag is consumed when htmx
+     serializes the form, so the request carries the selection as `sql`. */
+  var pendingSelectionSql = null;
+  function runFromEditor(){
+    var sel = cm.getSelection();
+    pendingSelectionSql = sel && sel.trim() ? sel : null;
+    document.getElementById('qform').requestSubmit();
+  }
+  document.body.addEventListener('htmx:configRequest', function(ev){
+    if (isQueryPath(ev.detail.path || '')) {
+      activeRunId = newRunId();
+      inFlightRunId = activeRunId;
+      inFlightTab = activeTab;
+      clearRestore();
+      ev.detail.parameters['run_id'] = activeRunId;
+      if (pendingSelectionSql) {
+        ev.detail.parameters['sql'] = pendingSelectionSql;
+        pendingSelectionSql = null;
+      }
+      if (tabs[activeTab]) { tabs[activeTab].runId = activeRunId; tabs[activeTab].runAt = Date.now(); persistTabs(); }
+    }
+  });
+  document.body.addEventListener('htmx:beforeRequest', function(ev){
+    if (isQueryPath(ev.detail.requestConfig && ev.detail.requestConfig.path)) startTimer();
+  });
+  /* If the user switches tabs while a query runs, keep the result for the tab
+     that started it instead of painting it over another tab. */
+  document.body.addEventListener('htmx:beforeSwap', function(ev){
+    if (inFlightRunId && activeTab !== inFlightTab && isQueryPath(ev.detail.requestConfig && ev.detail.requestConfig.path)) {
+      ev.detail.shouldSwap = false;
+    }
+  });
+  document.body.addEventListener('htmx:afterSwap', function(ev){
+    if (inFlightRunId && activeTab === inFlightTab && isQueryPath(ev.detail.requestConfig && ev.detail.requestConfig.path)) {
+      paneRunId = inFlightRunId;
+    }
+  });
+  document.body.addEventListener('htmx:afterRequest', function(ev){
+    if (!isQueryPath(ev.detail.requestConfig && ev.detail.requestConfig.path)) return;
+    stopTimer();
+    var finishedTab = inFlightTab;
+    inFlightRunId = null;
+    inFlightTab = -1;
+    if (activeTab !== finishedTab) restoreTabResult();
+  });
+
+  /* Re-attach to a run after navigation or reload: the server keeps running
+     and stores the result under the run id, so leaving the page no longer
+     loses the query. Every restore callback is guarded: a late response for an
+     old run must never replace a newer query or another tab's result. */
+  var paneRunId = null, restoreHandle = null, inFlightRunId = null, inFlightTab = -1;
+  function clearRestore(){ if (restoreHandle) { clearTimeout(restoreHandle); restoreHandle = null; } }
+  function isVisibleRun(runId){
+    return !!(tabs[activeTab] && tabs[activeTab].runId === runId);
+  }
+  function restoreTabResult(){
+    var tab = tabs[activeTab];
+    if (!tab || !tab.runId || tab.runId === paneRunId) return;
+    // The server keeps results for 30 minutes; older ids are not worth a trip.
+    if (tab.runAt && Date.now() - tab.runAt > 30 * 60 * 1000) return;
+    // A different query is running; its progress and Stop own this page until
+    // it finishes. Show this tab's stored result without touching that run.
+    if (inFlightRunId && tab.runId !== inFlightRunId) { fetchRestoredResult(tab.runId); return; }
+    activeRunId = tab.runId;
+    pollRestoredRun(tab.runId);
+  }
+  function pollRestoredRun(runId){
+    clearRestore();
+    if (!isVisibleRun(runId)) return;
+    fetch('/query/progress?run_id=' + encodeURIComponent(runId), {headers: {'Accept': 'application/json'}})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(p){
+        if (!isVisibleRun(runId)) return;
+        if (p && p.active) {
+          showRestoredRunning(p);
+          restoreHandle = setTimeout(function(){ pollRestoredRun(runId); }, 1000);
+          return;
+        }
+        fetchRestoredResult(runId);
+      })
+      .catch(function(){ if (isVisibleRun(runId)) fetchRestoredResult(runId); });
+  }
+  function showRestoredRunning(p){
+    if (!stopRequested) {
+      document.getElementById('stopBtn').style.display = '';
+      setStopState(false);
+      document.getElementById('elapsed').style.display = '';
+      var el = document.getElementById('progressText');
+      el.style.display = '';
+      var text = p.phase || 'running';
+      if (p.total) text += ' · ' + fmtNum(p.done) + '/' + fmtNum(p.total) + ' files';
+      text += ' · ' + (p.elapsed || 0).toFixed(1) + ' s';
+      el.textContent = text;
+      document.getElementById('elapsed').textContent = fmtElapsed((p.elapsed || 0) * 1000);
+    }
+  }
+  function fetchRestoredResult(runId){
+    clearRestore();
+    if (!isVisibleRun(runId)) return;
+    htmx.ajax('GET', '/query/result?run_id=' + encodeURIComponent(runId),
+              {target: '#results', swap: 'innerHTML'}).then(function(){
+      if (!isVisibleRun(runId)) return;
+      paneRunId = runId;
+      if (!inFlightRunId) stopTimer();
+    });
+  }
+  restoreTabResult();
+
+  /* Per-file over a large selection is long and turns global aggregates into
+     per-file values, so confirm before starting one by accident. */
+  document.body.addEventListener('htmx:confirm', function(ev){
+    if (window.__sqPerFileOk) { window.__sqPerFileOk = false; return; }
+    var el = ev.detail.elt || ev.target;
+    var form = (el && el.closest) ? el.closest('form') : null;
+    if (!form || form.id !== 'qform') return;
+    var pf = form.querySelector('input[name="per_file"]');
+    if (!pf || !pf.checked) return;
+    var m = (document.body.innerText || '').match(/([\d,]+)\s+files/);
+    var n = m ? parseInt(m[1].replace(/,/g, ''), 10) : 0;
+    if (!n || n < 200) return;
+    ev.preventDefault();
+    var msg = 'Per-file runs your SQL once for every one of the ' + n.toLocaleString() +
+              ' files.\n\nAggregates are computed per file (not globally), and a full run can take many minutes.\n\nContinue?';
+    if (window.confirm(msg)) { window.__sqPerFileOk = true; ev.detail.issueRequest(true); }
+  });
+  function stopQuery(){
+    if (!activeRunId || stopRequested) return;
+    stopRequested = true;
+    setStopState(true);
+    fetch('/query/cancel', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json'},
+      body: 'run_id=' + encodeURIComponent(activeRunId)
+    }).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(res){
+      if (res && res.cancelled === false) {
+        stopRequested = false;
+        setStopState(false);
+        toast('Query already finished');
+      } else {
+        toast('Stopping query.');
+      }
+    }).catch(function(){
+      stopRequested = false;
+      setStopState(false);
+      toast('Could not stop the query; it is still running');
+    });
+  }
+  document.addEventListener('keydown', function(ev){
+    if (ev.ctrlKey && ev.key === '.' && timerHandle) { ev.preventDefault(); stopQuery(); }
+  });
+
+  /* query variables (persisted locally, sent as literals, never raw SQL) */
+  var variables = [];
+  try { variables = JSON.parse(localStorage.getItem('rakedb_variables') || '[]'); } catch (e) { variables = []; }
+  function renderVariables(){
+    var box = document.getElementById('variablesList');
+    box.innerHTML = '';
+    variables.forEach(function(v, i){
+      var row = document.createElement('div');
+      row.className = 'var-row';
+      row.innerHTML = '<code class="mono var-name"></code><span class="mono var-val"></span><button type="button" class="icon-btn" title="Remove">×</button>';
+      row.querySelector('.var-name').textContent = v.name;
+      row.querySelector('.var-val').textContent = v.value;
+      row.querySelector('button').onclick = function(){ variables.splice(i, 1); persistVariables(); };
+      box.appendChild(row);
+    });
+    if (!variables.length) box.innerHTML = '<div class="muted small" style="padding:8px 10px">No variables. Add one below.</div>';
+    document.getElementById('varCount').textContent = variables.length;
+    var obj = {};
+    variables.forEach(function(v){ obj[v.name] = v.value; });
+    document.getElementById('variablesInput').value = JSON.stringify(obj);
+  }
+  function persistVariables(){
+    try { localStorage.setItem('rakedb_variables', JSON.stringify(variables)); } catch (e) {}
+    renderVariables();
+  }
+  function addVariable(){
+    var n = document.getElementById('varName').value.trim();
+    var val = document.getElementById('varValue').value;
+    if (!n) return;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) { toast('Invalid variable name'); return; }
+    variables = variables.filter(function(x){ return x.name !== n; }).concat([{name: n, value: val}]);
+    document.getElementById('varName').value = '';
+    document.getElementById('varValue').value = '';
+    persistVariables();
+  }
+  renderVariables();
+
+  /* local SQL functions (DuckDB macros) · stored in this browser, sent per query */
+  var functions = [];
+  try { functions = JSON.parse(localStorage.getItem('rakedb_functions') || '[]'); } catch (e) { functions = []; }
+  if (!Array.isArray(functions)) functions = [];
+  function renderFunctions(){
+    var box = document.getElementById('functionsList');
+    box.innerHTML = '';
+    functions.forEach(function(f, i){
+      var row = document.createElement('div');
+      row.className = 'var-row';
+      row.innerHTML = '<code class="mono var-name"></code><span class="mono var-val"></span><button type="button" class="icon-btn" title="Remove">×</button>';
+      row.querySelector('.var-name').textContent = f.name + '(' + (f.args || '') + ')';
+      row.querySelector('.var-val').textContent = f.body;
+      row.querySelector('button').onclick = function(){ functions.splice(i, 1); persistFunctions(); };
+      box.appendChild(row);
+      registerHint(f.name);
+    });
+    if (!functions.length) box.innerHTML = '<div class="muted small" style="padding:8px 10px">No local functions yet. Define one below, e.g. <code>parse_dt(x)</code> = <code>strptime(x, \'%Y%m%d\')</code>.</div>';
+    document.getElementById('fnCount').textContent = functions.length;
+    document.getElementById('functionsInput').value = JSON.stringify(functions);
+  }
+  function persistFunctions(){
+    try { localStorage.setItem('rakedb_functions', JSON.stringify(functions)); } catch (e) {}
+    renderFunctions();
+  }
+  function commitFunction(name, args, body){
+    functions = functions.filter(function(f){ return f.name.toLowerCase() !== name.toLowerCase(); })
+                         .concat([{name: name, args: args, body: body}]);
+    document.getElementById('fnName').value = '';
+    document.getElementById('fnArgs').value = '';
+    document.getElementById('fnBody').value = '';
+    persistFunctions();
+  }
+  function addFunction(){
+    var name = document.getElementById('fnName').value.trim();
+    var args = document.getElementById('fnArgs').value.trim();
+    var body = document.getElementById('fnBody').value.trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { toast('Invalid function name'); return; }
+    if (!body) { toast('Function body is required'); return; }
+    // Compile it first: a body that references an undeclared column would
+    // otherwise be saved and then break every subsequent query.
+    fetch('/functions/validate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'name=' + encodeURIComponent(name) + '&args=' + encodeURIComponent(args) +
+            '&body=' + encodeURIComponent(body)
+    }).then(function(r){ return r.json(); }).then(function(res){
+      if (!res.ok) { toast((res.error || 'Invalid function').split('\n')[0]); return; }
+      commitFunction(name, args, body);
+    }).catch(function(){ toast('Could not validate the function'); });
+  }
+  renderFunctions();
+  /* the Functions page (or another tab) may edit the same list */
+  window.addEventListener('storage', function(ev){
+    if (ev.key !== 'rakedb_functions') return;
+    try { functions = JSON.parse(ev.newValue || '[]'); } catch (e) { return; }
+    if (!Array.isArray(functions)) functions = [];
+    renderFunctions();
+  });
+
+  /* resizable splitter */
+  (function(){
+    var dragging = false, startY = 0, startH = 0;
+    var splitter = document.getElementById('splitter'), wrap = document.getElementById('editorWrap');
+    splitter.addEventListener('mousedown', function(ev){ dragging = true; startY = ev.clientY; startH = wrap.getBoundingClientRect().height; document.body.style.cursor = 'row-resize'; ev.preventDefault(); });
+    window.addEventListener('mousemove', function(ev){ if (!dragging) return; var h = Math.max(140, Math.min(window.innerHeight - 300, startH + (ev.clientY - startY))); wrap.style.height = h + 'px'; });
+    window.addEventListener('mouseup', function(){ if (!dragging) return; dragging = false; document.body.style.cursor = ''; if (cm) cm.refresh(); });
+  })();
+
+  /* dropdowns */
+  function toggleMenu(id){
+    var el = document.getElementById(id); var open = el.style.display !== 'none';
+    document.querySelectorAll('.dropdown-menu').forEach(function(m){ m.style.display = 'none'; });
+    el.style.display = open ? 'none' : 'block';
+    if (!open && id === 'historyMenu') loadHistory();
+  }
+  document.addEventListener('click', function(ev){ if (!ev.target.closest('.dropdown')) document.querySelectorAll('.dropdown-menu').forEach(function(m){ m.style.display = 'none'; }); });
+  function loadHistory(){
+    fetch('/history.json?n=20').then(function(r){ return r.json(); }).then(function(rows){
+      var list = document.getElementById('historyList');
+      if (!rows.length) { list.innerHTML = '<div class="muted small" style="padding:10px">No history yet.</div>'; return; }
+      list.innerHTML = '';
+      rows.reverse().forEach(function(r){
+        var item = document.createElement('div'); item.className = 'history-item';
+        item.innerHTML = '<div class="history-meta"><span class="badge badge-slate"></span><span class="muted small"></span><button type="button" class="chip-x" title="Delete this history entry">x</button></div><div class="history-sql mono small"></div>';
+        item.querySelector('.badge').textContent = r.status || '';
+        item.querySelector('.history-meta .small').textContent = r.timestamp_iso || '';
+        var sql = r.sql || '';
+        item.querySelector('.history-sql').textContent = sql.length > 220 ? sql.slice(0, 220) + '…' : sql;
+        item.onclick = function(){ saveTab(); tabs[activeTab].sql = sql; cm.setValue(sql); cm.focus(); toggleMenu('historyMenu'); };
+        item.querySelector('.chip-x').onclick = function(ev){
+          ev.stopPropagation();
+          if (!r.event_id) return;
+          fetch('/history/delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json'},
+            body: 'event_id=' + encodeURIComponent(r.event_id)
+          }).then(function(){ loadHistory(); }).catch(function(){ toast('Could not delete the entry'); });
+        };
+        list.appendChild(item);
+      });
+    });
+  }
+
+  /* schema pane show / hide (persisted) */
+  function toggleSchema(){
+    var panes = document.querySelector('.db-panes');
+    var openBtn = document.getElementById('schemaOpen');
+    var collapsed = panes.classList.toggle('schema-collapsed');
+    openBtn.style.display = collapsed ? '' : 'none';
+    try { localStorage.setItem('rakedb_schema_collapsed', collapsed ? '1' : '0'); } catch (e) {}
+    if (cm) setTimeout(function(){ cm.refresh(); }, 30);
+  }
+  (function(){ try { if (localStorage.getItem('rakedb_schema_collapsed') === '1') toggleSchema(); } catch (e) {} })();
+
+  /* schema search + insert */
+  function filterSchema(q){
+    q = (q || '').toLowerCase();
+    document.querySelectorAll('#schemaPanel details.node').forEach(function(d){
+      var match = !q || d.textContent.toLowerCase().indexOf(q) !== -1;
+      d.style.display = match ? '' : 'none';
+      if (q && match) d.open = true;
+    });
+  }
+  document.addEventListener('click', function(ev){
+    var t = ev.target;
+    if (t && t.matches && t.matches('#schemaPanel .node-name')) {
+      var expr = t.getAttribute('data-sql');
+      if (expr) { ev.preventDefault(); ev.stopPropagation(); cm.replaceSelection(expr); cm.focus(); }
+    }
+  });
+
+  /* copy cell on double click */
+  document.addEventListener('dblclick', function(ev){
+    var td = ev.target.closest && ev.target.closest('#results td');
+    if (!td) return;
+    if (navigator.clipboard) navigator.clipboard.writeText(td.innerText);
+    toast('Copied');
+  });
+  function toast(msg){ var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 1200); }
+
+  /* export */
+  function doExport(fmt){
+    var sql = cm.getSelection() || cm.getValue(); var src = document.getElementById('source').value;
+    var vars = document.getElementById('variablesInput').value || '{}';
+    var form = document.createElement('form'); form.method='POST'; form.action='/export';
+    form.innerHTML = '<input name="sql" type="hidden"><input name="fmt" type="hidden" value="'+fmt+'"><input name="source" type="hidden"><input name="variables" type="hidden"><input name="functions" type="hidden">';
+    form.querySelector('[name=sql]').value = sql; form.querySelector('[name=source]').value = src;
+    form.querySelector('[name=variables]').value = vars;
+    form.querySelector('[name=functions]').value = document.getElementById('functionsInput').value || '[]';
+    document.body.appendChild(form); form.submit();
+  }
+
+  /* ── SQL formatting (vendored sql-formatter) ─────────────────────────── */
+  function formatSql(){
+    var sel = cm.getSelection();
+    var text = sel || cm.getValue();
+    if (!text || !text.trim()) return;
+    if (typeof sqlFormatter === 'undefined') { toast('Formatter not loaded'); return; }
+    var out;
+    try { out = sqlFormatter.format(text, {language: 'postgresql', tabWidth: 2, keywordCase: 'upper'}); }
+    catch (e) {
+      try { out = sqlFormatter.format(text, {language: 'sql', tabWidth: 2, keywordCase: 'upper'}); }
+      catch (e2) { toast('Could not format this SQL'); return; }
+    }
+    if (sel) cm.replaceSelection(out); else cm.setValue(out);
+    cm.focus();
+  }
+
+  /* ── saved queries (server-side library in the catalog) ─────────────── */
+  var savedQueries = [];
+  function openSavedMenu(focusForm){
+    var menu = document.getElementById('savedMenu');
+    if (menu.style.display === 'none') toggleMenu('savedMenu');
+    loadSavedQueries();
+    if (focusForm) {
+      document.getElementById('savedForm').style.display = '';
+      setTimeout(function(){ document.getElementById('savedName').focus(); }, 0);
+    }
+  }
+  function loadSavedQueries(){
+    var q = document.getElementById('savedSearch').value || '';
+    var folder = document.getElementById('savedFolder').value || '';
+    fetch('/queries.json?q=' + encodeURIComponent(q) + '&folder=' + encodeURIComponent(folder))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        savedQueries = data.queries || [];
+        var sel = document.getElementById('savedFolder');
+        var current = sel.value;
+        sel.innerHTML = '<option value="">All folders</option>';
+        (data.folders || []).forEach(function(f){
+          var o = document.createElement('option'); o.value = f; o.textContent = f; sel.appendChild(o);
+        });
+        sel.value = current;
+        var list = document.getElementById('savedList');
+        list.innerHTML = '';
+        if (!savedQueries.length) {
+          list.innerHTML = '<div class="muted small" style="padding:10px">No saved queries yet. Write SQL, then “Save current…”.</div>';
+          return;
+        }
+        savedQueries.forEach(function(item){
+          var row = document.createElement('div');
+          row.className = 'history-item';
+          row.innerHTML = '<div class="history-meta"><span class="badge badge-slate"></span><span class="muted small"></span><span class="small muted grow truncate"></span><button type="button" class="icon-btn" title="Delete">×</button></div><div class="history-sql mono small"></div>';
+          row.querySelector('.badge').textContent = item.folder || 'root';
+          row.querySelector('.history-meta .small').textContent = new Date((item.updated_at || 0) * 1000).toLocaleString();
+          row.querySelector('.history-meta .grow').textContent = (item.tags || []).join(', ');
+          var sqlText = item.sql || '';
+          row.querySelector('.history-sql').textContent = sqlText.length > 240 ? sqlText.slice(0, 240) + '…' : sqlText;
+          row.querySelector('.icon-btn').onclick = function(ev){ ev.stopPropagation(); deleteSavedQuery(item.id); };
+          row.onclick = function(){
+            saveTab(); tabs[activeTab].sql = sqlText; cm.setValue(sqlText); cm.focus(); persistTabs();
+            toggleMenu('savedMenu');
+          };
+          list.appendChild(row);
+        });
+      }).catch(function(){ toast('Could not load saved queries'); });
+  }
+  function toggleSavedForm(){
+    var f = document.getElementById('savedForm');
+    f.style.display = f.style.display === 'none' ? '' : 'none';
+    if (f.style.display !== 'none') document.getElementById('savedName').focus();
+  }
+  function saveCurrentQuery(){
+    saveTab();
+    var name = document.getElementById('savedName').value.trim();
+    if (!name) { toast('A name is required'); return; }
+    var body = new URLSearchParams({
+      name: name,
+      sql: tabs[activeTab].sql,
+      folder: document.getElementById('savedFolderInput').value.trim(),
+      tags: document.getElementById('savedTags').value.trim()
+    });
+    fetch('/queries/save', {method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body.toString()})
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+        if (!res.ok) { toast(res.error || 'Could not save'); return; }
+        document.getElementById('savedName').value = '';
+        toast('Query saved');
+        loadSavedQueries();
+      }).catch(function(){ toast('Could not save the query'); });
+  }
+  function deleteSavedQuery(id){
+    fetch('/queries/delete', {method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'id=' + encodeURIComponent(id)})
+      .then(function(){ toast('Query deleted'); loadSavedQueries(); });
+  }
+
+  /* ── snippets (browser-local SQL fragments) ─────────────────────────── */
+  var BUILTIN_SNIPPETS = [
+    {name: 'select', body: 'SELECT *\nFROM src\nLIMIT 100'},
+    {name: 'where', body: 'WHERE '},
+    {name: 'group by', body: 'GROUP BY '},
+    {name: 'order by', body: 'ORDER BY '},
+    {name: 'cte', body: 'WITH base AS (\n  SELECT *\n  FROM src\n)\nSELECT *\nFROM base'},
+    {name: 'unnest', body: 'SELECT t.rakedb_key, s.item\nFROM src t, UNNEST(t.items) AS s(item)'},
+    {name: 'date filter', body: "WHERE ts >= DATE '2026-01-01' AND ts < DATE '2026-02-01'"},
+    {name: 'dynamic table', body: "SELECT *\nFROM query_table(getvariable('table_name'))\nLIMIT 100"},
+    {name: 'dynamic sql', body: "FROM query(getvariable('sql_text'))"},
+    {name: 'columns by name', body: "SELECT COLUMNS('column_regex') FROM src LIMIT 100"}
+  ];
+  var snippets = [];
+  try { snippets = JSON.parse(localStorage.getItem('rakedb_snippets') || '[]'); } catch (e) { snippets = []; }
+  if (!Array.isArray(snippets)) snippets = [];
+  function renderSnippets(){
+    var box = document.getElementById('snippetsList');
+    if (!box) return;
+    box.innerHTML = '';
+    var all = BUILTIN_SNIPPETS.map(function(s){ return {name: s.name, body: s.body, user: false}; })
+      .concat(snippets.map(function(s, i){ return {name: s.name, body: s.body, user: true, index: i}; }));
+    all.forEach(function(s){
+      var row = document.createElement('div');
+      row.className = 'history-item';
+      row.innerHTML = '<div class="history-meta"><span class="badge badge-slate"></span><span class="small muted grow"></span><button type="button" class="icon-btn" title="Remove">×</button></div><div class="history-sql mono small"></div>';
+      row.querySelector('.badge').textContent = s.name;
+      row.querySelector('.grow').textContent = s.user ? 'custom' : 'built-in';
+      row.querySelector('.history-sql').textContent = s.body.length > 140 ? s.body.slice(0, 140) + '…' : s.body;
+      var del = row.querySelector('.icon-btn');
+      if (!s.user) del.remove();
+      else del.onclick = function(ev){ ev.stopPropagation(); snippets.splice(s.index, 1); persistSnippets(); };
+      row.onclick = function(){ insertSnippet(s.body); };
+      box.appendChild(row);
+    });
+  }
+  function persistSnippets(){
+    try { localStorage.setItem('rakedb_snippets', JSON.stringify(snippets)); } catch (e) {}
+    renderSnippets();
+  }
+  function insertSnippet(body){
+    cm.replaceSelection(body);
+    cm.focus();
+    toggleMenu('snippetsMenu');
+  }
+  function addSnippet(){
+    var name = document.getElementById('snipName').value.trim();
+    var body = document.getElementById('snipBody').value;
+    if (!name || !body.trim()) { toast('Name and SQL are required'); return; }
+    snippets = snippets.filter(function(s){ return s.name.toLowerCase() !== name.toLowerCase(); })
+                       .concat([{name: name, body: body}]);
+    document.getElementById('snipName').value = '';
+    document.getElementById('snipBody').value = '';
+    persistSnippets();
+  }
+  window.addEventListener('storage', function(ev){
+    if (ev.key !== 'rakedb_snippets') return;
+    try { snippets = JSON.parse(ev.newValue || '[]'); } catch (e) { return; }
+    if (!Array.isArray(snippets)) snippets = [];
+    renderSnippets();
+  });
+
+  /* ── command palette ────────────────────────────────────────────────── */
+  var paletteIndex = 0, paletteMatches = [];
+  function go(url){ return function(){ location.href = url; }; }
+  function paletteCommands(){
+    var list = [
+      {label: 'Run query', hint: 'Ctrl+Enter', run: runFromEditor},
+      {label: 'Explain query', hint: 'Shift+Ctrl+Enter', run: function(){ document.getElementById('explainBtn').click(); }},
+      {label: 'Format SQL', hint: 'Ctrl+Shift+F', run: formatSql},
+      {label: 'New query tab', hint: 'Ctrl+T', run: addTab},
+      {label: 'Close query tab', hint: 'Ctrl+W', run: function(){ closeTab(activeTab); }},
+      {label: 'Next query tab', run: function(){ switchTab((activeTab + 1) % tabs.length); }},
+      {label: 'Previous query tab', run: function(){ switchTab((activeTab - 1 + tabs.length) % tabs.length); }},
+      {label: 'Save current query to library…', run: function(){ openSavedMenu(true); }},
+      {label: 'Open a saved query…', run: function(){ openSavedMenu(false); }},
+      {label: 'Insert a snippet…', run: function(){ toggleMenu('snippetsMenu'); renderSnippets(); }},
+      {label: 'Toggle theme', run: function(){ toggleTheme(); }},
+      {label: 'Toggle sidebar', run: function(){ toggleSidebar(); }},
+      {label: 'Toggle schema pane', run: toggleSchema},
+      {label: 'Focus the editor', run: function(){ cm.focus(); }},
+      {label: 'Clear the editor', run: function(){ cm.setValue(''); cm.focus(); }},
+      {label: 'Copy SQL', run: function(){ if (navigator.clipboard) navigator.clipboard.writeText(cm.getValue()); toast('SQL copied'); }},
+      {label: 'Go to Schema', run: go('/schema')},
+      {label: 'Go to Functions', run: go('/functions')},
+      {label: 'Go to Sources', run: go('/sources')},
+      {label: 'Go to History', run: go('/history')},
+      {label: 'Keyboard shortcuts', hint: '?', run: openShortcuts}
+    ];
+    snippets.forEach(function(s){
+      list.push({label: 'Insert snippet: ' + s.name, run: function(){ cm.replaceSelection(s.body); cm.focus(); }});
+    });
+    return list;
+  }
+  function openPalette(){
+    document.getElementById('cmdPalette').style.display = 'flex';
+    var input = document.getElementById('paletteInput');
+    input.value = '';
+    paletteIndex = 0;
+    renderPalette();
+    setTimeout(function(){ input.focus(); }, 0);
+  }
+  function closePalette(){ document.getElementById('cmdPalette').style.display = 'none'; }
+  function renderPalette(){
+    var q = (document.getElementById('paletteInput').value || '').toLowerCase();
+    paletteMatches = paletteCommands().filter(function(c){
+      return !q || c.label.toLowerCase().indexOf(q) !== -1 || (c.hint || '').toLowerCase().indexOf(q) !== -1;
+    });
+    if (paletteIndex >= paletteMatches.length) paletteIndex = Math.max(0, paletteMatches.length - 1);
+    var box = document.getElementById('paletteList');
+    box.innerHTML = '';
+    paletteMatches.forEach(function(c, i){
+      var row = document.createElement('div');
+      row.className = 'palette-item' + (i === paletteIndex ? ' active' : '');
+      row.innerHTML = '<span class="grow"></span><kbd class="small muted"></kbd>';
+      row.querySelector('.grow').textContent = c.label;
+      row.querySelector('kbd').textContent = c.hint || '';
+      row.onclick = function(){ closePalette(); c.run(); };
+      box.appendChild(row);
+    });
+    if (!paletteMatches.length) box.innerHTML = '<div class="muted small" style="padding:10px">No matching command.</div>';
+  }
+  function paletteKey(ev){
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); paletteIndex = Math.min(paletteIndex + 1, paletteMatches.length - 1); renderPalette(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); paletteIndex = Math.max(paletteIndex - 1, 0); renderPalette(); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); var c = paletteMatches[paletteIndex]; closePalette(); if (c) c.run(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); closePalette(); }
+  }
+
+  /* ── shortcuts modal ────────────────────────────────────────────────── */
+  function openShortcuts(){ document.getElementById('shortcutsModal').style.display = 'flex'; }
+  function closeShortcuts(){ document.getElementById('shortcutsModal').style.display = 'none'; }
+
+  function isTypingTarget(el){
+    return !!(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"], .CodeMirror'));
+  }
+  document.addEventListener('keydown', function(ev){
+    if (ev.defaultPrevented) return;  // CodeMirror already handled it
+    if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && (ev.key === 'k' || ev.key === 'K')) {
+      ev.preventDefault();
+      if (document.getElementById('cmdPalette').style.display === 'flex') closePalette(); else openPalette();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === 'f' || ev.key === 'F')) {
+      ev.preventDefault(); formatSql(); return;
+    }
+    if (ev.key === '?' && !ev.ctrlKey && !ev.metaKey && !isTypingTarget(ev.target)) {
+      ev.preventDefault(); openShortcuts(); return;
+    }
+    if (ev.key === 'Escape') { closePalette(); closeShortcuts(); }
+  });
+
+  /* Alt+← / Alt+→ switch query tabs */
+  document.addEventListener('keydown', function(ev){
+    if (!ev.altKey || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return;
+    if (isTypingTarget(ev.target) && !ev.target.closest('.CodeMirror')) return;
+    ev.preventDefault();
+    switchTab(ev.key === 'ArrowRight' ? (activeTab + 1) % tabs.length : (activeTab - 1 + tabs.length) % tabs.length);
+  });
+</script>
+{% endblock %}

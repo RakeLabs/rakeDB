@@ -1,0 +1,116 @@
+# rakeDB configuration (YAML). Environment variables override these.
+# Values saved from the web Settings page live in <home>/settings.json
+# (override with RAKEDB_SETTINGS_FILE) and override this file, never env vars.
+# !! NEVER put secrets (passwords, key passphrases, tokens) in this file. !!
+# Reference secrets by ENV VAR NAME or SSH key file path. Plaintext secrets are rejected.
+
+# home for cache/catalog/audit/tmp
+home: ~/.rakedb
+# catalog_path: ~/.rakedb/catalog.db
+log_level: INFO
+log_json: true
+
+engine:
+  threads: 0                 # 0 -> DuckDB chooses (num cores)
+  memory_limit: 4GB          # raise for larger workloads
+  temp_directory: ""         # spill dir; default ~/.rakedb/tmp
+  statement_timeout_seconds: 0   # 0 -> no timeout; e.g. 300 for 5min
+  max_rows_returned: 1000000     # safety cap for in-memory results; streaming bypasses
+  json_sample_size: 20480
+  maximum_object_size_bytes: 67108864   # 64MiB per JSON object
+
+json:
+  mode: permissive           # strict | permissive
+  format: auto               # auto | jsonl | array | object
+  union_by_name: true        # schema evolution
+  null_padding: true
+  case_insensitive_keys: true
+  max_rejects_kept: 100
+
+cache:
+  directory: ""              # default ~/.rakedb/cache
+  max_size_bytes: 21474836480   # 20GB LRU
+  max_age_days: 30
+  sftp_prefix: sftp
+  skip_unchanged: true
+  min_free_bytes: 1073741824    # never fill the disk below 1GB
+  stream_window_files: 256      # raw files downloaded ahead per stream/stage window
+  stream_window_bytes: 2147483648
+  staging_directory: ""         # default ~/.rakedb/staging
+  staging_batch_files: 128      # files compacted into one staged Parquet file
+  staging_batch_bytes: 536870912
+  staging_row_group_size: 16384 # small row groups write much faster for tiny files
+
+sftp:
+  host: ""
+  port: 22
+  username: ""
+  # password: REJECTED in config. Use env var; reference its NAME here:
+  password_env: RAKEDB_SFTP_PASSWORD      # name of env var, not the secret
+  password_keyring_service: ""              # optional OS keyring service
+  private_key_path: ~/.ssh/id_ed25519       # key file path (0600)
+  private_key_passphrase_env: RAKEDB_SFTP_KEY_PASSPHRASE   # env var NAME
+  known_hosts_path: ~/.ssh/known_hosts
+  strict_host_key_checking: true
+  timeout_seconds: 30
+  max_retries: 4
+  retry_backoff_seconds: 1.0
+  # Remote sha256sum costs one SSH command per file. Size is always verified,
+  # and SFTP already authenticates every packet, so this is opt-in for
+  # many-small-file pulls.
+  verify_checksum: false
+  skip_unchanged: true
+  max_parallel_downloads: 8
+
+converter:
+  output_directory: ""       # default ~/.rakedb/parquet
+  compression: zstd
+  row_group_size: 122880
+  partition_by_date: true
+  date_column: dt
+  date_source: filename      # filename | record | mtime
+  date_regex: '(\d{4}-\d{2}-\d{2})'
+  record_date_field: ""      # field for date when date_source=record
+  fallback_date: ""          # default 'unknown'
+  schedule: daily            # daily | hourly | off
+  schedule_time: "02:00"
+  max_concurrent_files: 4
+
+audit:
+  enabled: true
+  directory: ""              # default ~/.rakedb/audit
+  log_sql: true
+  mask_pii_in_logs: false
+
+pii:
+  enabled: false             # mask PII in output
+  msisdn_keep_last: 3
+  imsi_keep_last: 3
+  device_keep_last: 3
+  mask_char: "*"
+  extra_fields: []           # extra field names to mask
+
+web:
+  host: 127.0.0.1
+  port: 8099
+  title: rakeDB
+  page_size: 100
+  max_page_size: 1000
+  auth_enabled: false        # REQUIRED true before binding beyond localhost
+  auth_token_env: RAKEDB_WEB_TOKEN     # bearer token from env
+  basic_username: admin
+  basic_password_env: RAKEDB_WEB_PASSWORD
+  allow_localhost_no_auth: true
+
+
+http:
+  timeout_seconds: 30
+  max_retries: 3
+  retry_backoff_seconds: 1.0
+  verify_tls: true
+  # Secrets are referenced by ENV VAR NAME only:
+  token_env: RAKEDB_HTTP_TOKEN
+  username_env: RAKEDB_HTTP_USERNAME
+  password_env: RAKEDB_HTTP_PASSWORD
+  max_listing_files: 5000
+
