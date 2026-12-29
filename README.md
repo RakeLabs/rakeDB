@@ -17,6 +17,7 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/rakedb/"><img alt="PyPI" src="https://img.shields.io/pypi/v/rakedb?style=flat-square"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="DuckDB 2.x" src="https://img.shields.io/badge/DuckDB-2.x-FFF000?style=flat-square">
   <img alt="Apache-2.0 license" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square">
@@ -59,7 +60,7 @@ Python library (`DuckDBEngine`).
 
 **Requirements:** Python **3.12+**. DuckDB ships as a dependency; there is no database server to run.
 
-From a checkout of this repository:
+Install the published package from PyPI:
 
 ```bash
 python -m venv .venv
@@ -67,15 +68,20 @@ python -m venv .venv
 # macOS / Linux:      source .venv/bin/activate
 
 python -m pip install --upgrade pip
-pip install .
+pip install rakedb
 rakedb doctor
 ```
 
 `rakedb doctor` verifies Python, DuckDB, config and storage directories and prints `Environment OK.`
 
-> Prefer an isolated install? Build and install a wheel with
-> `python -m pip wheel . --no-deps -w dist` and `pip install dist/rakedb-1.0.0-py3-none-any.whl`.
-> For an editable development install use `pip install -e ".[dev]"`.
+Optional extras: `pip install "rakedb[keyring]"` for OS-keyring-backed SFTP credentials.
+
+> **Working on rakeDB itself?** Clone the repository and install the dev tools:
+> ```bash
+> git clone https://github.com/RakeLabs/rakeDB.git
+> cd rakeDB
+> pip install -e ".[dev]"
+> ```
 
 ### Try it in 30 seconds
 

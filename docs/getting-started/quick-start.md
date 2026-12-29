@@ -6,7 +6,7 @@ were executed against the bundled example data.
 ## 1. Install and check
 
 ```bash
-pip install -e ".[dev]"
+pip install rakedb
 rakedb doctor
 ```
 

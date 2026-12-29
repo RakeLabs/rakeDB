@@ -43,6 +43,13 @@ dependencies = [
     "pygments>=2.17.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/RakeLabs/rakeDB"
+Repository = "https://github.com/RakeLabs/rakeDB"
+Issues = "https://github.com/RakeLabs/rakeDB/issues"
+Changelog = "https://github.com/RakeLabs/rakeDB/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/RakeLabs/rakeDB/tree/main/docs"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",

@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows
 - Rewrote `README.md` as a developer-focused landing page with quick-start
   examples, UI screenshots, CLI cheat sheet, security model and architecture
   overview.
+- Added PyPI project URLs, `pip install rakedb` installation instructions and
+  a trusted-publishing workflow triggered by GitHub releases.
 
 ### Tests
 - Added real-protocol SFTP end-to-end tests using an in-process Paramiko SSH

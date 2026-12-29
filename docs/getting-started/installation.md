@@ -12,25 +12,30 @@
 
 No external database, service or Docker is required.
 
-## Install from the repository (recommended for development)
-
-Clone or download the repository, then from its root:
+## Install from PyPI (recommended)
 
 ```bash
-cd rakedb
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Unix/macOS: source .venv/bin/activate
+pip install rakedb
+```
+
+## Install from source (recommended for development)
+
+```bash
+git clone https://github.com/RakeLabs/rakeDB.git
+cd rakeDB
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 # Unix/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-If the project's public repository URL is available, `git clone <url> rakedb`
-works the same way.
+`.[dev]` adds pytest, ruff, mypy, coverage, pip-audit and httpx2. Use
+`pip install -e .` for just the runtime.
 
-`.[dev]` adds pytest, ruff, mypy, coverage and pip-audit. Use `pip install -e .` for
-just the runtime.
-
-## Install from a wheel
+## Install from a local wheel
 
 ```bash
 python -m pip wheel . --no-deps -w dist
@@ -97,7 +102,8 @@ next to your source files.
 ## Upgrading
 
 ```bash
-pip install --upgrade -e .
+pip install --upgrade rakedb
+# or, for a source checkout: pip install --upgrade -e .
 ```
 
 The catalog is additive today; see [Compatibility](../reference/compatibility.md)
