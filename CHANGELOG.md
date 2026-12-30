@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Sponsorship support (`.github/FUNDING.yml`, `SPONSORS.md`, README sponsor section)
+  and a 1280x640 social preview image (`docs/images/social-preview.png`).
+
 ### Security
 - Enforced source and remote-host allowlists consistently in local `/query`
   mode, `/scan-partial`, `/sources/test`, and remote source resolution.

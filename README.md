@@ -446,6 +446,14 @@ No overclaiming — see [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Notable poin
 - SFTP integrity checks are size + optional remote `sha256sum`; run `benchmarks/sftp_e2e.py` against
   your production SFTP server if you rely on shell/checksum behavior.
 
+## Sponsor rakeDB
+
+[![Sponsor rakeDB on GitHub Sponsors](https://img.shields.io/badge/Sponsor%20rakeDB-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors)](https://github.com/sponsors/RakeLabs)
+
+rakeDB is independent, Apache-2.0 and built in the open. Sponsorship funds maintenance,
+cross-platform CI, dependency audits, documentation and compatibility work. See
+[SPONSORS.md](SPONSORS.md) for tiers and recognition (no SLA or paid-support strings attached).
+
 ## Contributing, security & license
 
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
